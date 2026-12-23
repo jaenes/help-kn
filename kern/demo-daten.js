@@ -82,7 +82,7 @@ export function demoAufgaben() {
 }
 export async function demoFuellen(sp) {
   sp.leeren();
-  const farbe = { Grundrechenarten: '#1B7F4B', Bruchrechnung: '#3557C9', Prozentrechnung: '#B0125B' };
+  const farbe = { Grundrechenarten: '#3274B5', Bruchrechnung: '#98FAEA', Prozentrechnung: '#A4F76A' };
   for (const [plan, ns] of Object.entries(POOL)) for (const n of Object.keys(ns)) await sp.neu('KN_Config', { Title: `${plan} ${n}`, Plan: plan, Niveau: n, AnzahlFragen: n === 'A' ? 8 : 6, Bestehensgrenze: n === 'A' ? (plan === 'Bruchrechnung' ? 75 : 50) : 80, Farbe: farbe[plan], Aktiv: true });
   for (const a of demoAufgaben()) await sp.neu('KN_Aufgaben', a);
   const tag = d => new Date(sp.jetzt() + d * 864e5).toISOString();

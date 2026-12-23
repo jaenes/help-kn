@@ -1,17 +1,27 @@
-:root{--bg:#f4f3f7;--flaeche:#fff;--linie:#dedbe6;--text:#1f1d26;--leise:#625e70;--pink:#c4005b;--gruen:#1b7f4b;--rot:#b3261e;--plan:#4a4559}
+/* HeLP-Töne: Pink ist das eine Blatt im Zeichen und bleibt für Besonderes. Themen bringen ihre eigene Farbe mit. */
+:root{--bg:#f1f0f6;--flaeche:#fff;--linie:#dcd9e6;--text:#1f1d26;--leise:#5c586b;--pink:#fe0176;--gruen:#1b7f4b;--rot:#b3261e;--plan:#4a4559;--ton:#4a4559;--auf:#fff;--hauch:#eceaf2;
+--schatten:0 1px 0 rgba(31,29,38,.05),0 8px 22px -10px rgba(48,40,86,.22);--blatt:64% 14% 64% 14%;--karo:linear-gradient(to right,#d5e0f3 1px,transparent 1px),linear-gradient(to bottom,#d5e0f3 1px,transparent 1px)}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-button,select,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid #4c6ef5;outline-offset:2px}
-h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.2;text-wrap:balance}h2{font-size:19px}
-.knopf{border:0;border-radius:12px;padding:12px 20px;min-height:48px;background:var(--text);color:#fff;font-weight:650}
-.knopf.zwei{background:transparent;box-shadow:inset 0 0 0 1.5px var(--linie);color:var(--text)}
-.knopf.gefahr{background:var(--rot);color:#fff;box-shadow:none}.knopf:disabled{opacity:.4;cursor:default}
-.leise{color:var(--leise)}.zahl{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
-.anmelden{max-width:460px;margin:12vh auto;display:grid;gap:16px;justify-items:start}.anmelden label{display:grid;gap:6px;width:100%}.anmelden input{width:100%;padding:11px;border:1.5px solid var(--linie);border-radius:10px}.anmelden .nein{color:var(--rot);font-weight:600}.anmelden .nein:empty{display:none}
-.schreiben{display:grid;gap:10px;align-content:start;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.schreiben .leiste{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.schreiben .leiste b{margin-right:auto}
-.schreiben button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 13px;border:1.5px solid var(--linie);border-radius:10px;background:var(--flaeche);font-size:16px;font-weight:600}
-.schreiben [aria-pressed=true]{background:var(--text);border-color:var(--text);color:#fff}.schreiben [data-sicher]{background:var(--rot);border-color:var(--rot);color:#fff}
-.papier{border:1.5px solid #b9c3da;border-radius:10px;overflow:hidden;background:#fff}
-.papier canvas{display:block;width:100%;cursor:crosshair;background-image:linear-gradient(to right,#dbe3f2 1px,transparent 1px),linear-gradient(to bottom,#dbe3f2 1px,transparent 1px)}.schreiben .mehr{justify-content:center}
+body{margin:0;background:var(--bg);color:var(--text);font:500 17px/1.45 "Avenir Next","Segoe UI",system-ui,Helvetica,Arial,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid #4c6ef5;outline-offset:3px}
+h1,h2,h3,p{margin:0}h1{font-size:34px;font-weight:800;line-height:1.12;letter-spacing:-.02em;text-wrap:balance}h2{font-size:21px;font-weight:750;letter-spacing:-.01em}b{font-weight:700}
+.knopf{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:14px;padding:11px 20px;min-height:48px;background:var(--text);color:#fff;font-weight:700;text-decoration:none;transition:transform .12s,box-shadow .12s}
+.knopf.zwei{background:var(--flaeche);box-shadow:inset 0 0 0 1.5px var(--linie);color:var(--text)}
+.knopf.gefahr{background:var(--rot);color:#fff;box-shadow:none}.knopf:disabled{opacity:.4;cursor:default}.knopf:not(:disabled):active{transform:scale(.97)}
+@media(hover:hover){.knopf.zwei:not(:disabled):hover{box-shadow:inset 0 0 0 1.5px var(--text)}}
+.leise{color:var(--leise)}.zahl{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}[hidden]{display:none!important}.ja{color:var(--gruen)}.nein{color:var(--rot)}
+.marke{display:inline-flex;align-items:center;gap:10px;font-size:18px;font-weight:800;letter-spacing:-.01em}.marke img{width:38px;height:38px}
+/* Person als Blatt. Die Buchstaben stehen im CSS, damit sie nicht mitgelesen werden. */
+.person{flex:none;display:inline-grid;place-items:center;width:46px;height:46px;border-radius:var(--blatt);background:var(--ton);color:var(--auf);font-weight:800;font-size:17px;letter-spacing:.01em}.person::before{content:attr(data-i)}
+.zweig{display:block;color:var(--text);overflow:visible}.zweig .voll{fill:var(--ton);stroke:var(--text);stroke-width:2.5}.zweig .neu{fill:var(--pink)}.zweig .leer{fill:none;stroke:currentColor;stroke-width:2.5;stroke-dasharray:3 5;opacity:.45}
+.motiv{display:block;flex:none}
+.anmelden{max-width:480px;margin:12vh auto;display:grid;gap:18px;justify-items:start;background:var(--flaeche);border-radius:28px 6px 28px 6px;padding:34px;box-shadow:var(--schatten)}.anmelden>img{width:64px;height:64px}.anmelden label{display:grid;gap:6px;width:100%;font-weight:600}.anmelden input{width:100%;padding:12px;border:1.5px solid var(--linie);border-radius:12px}.anmelden .nein{font-weight:600}.anmelden .nein:empty{display:none}
+/* Schreibfläche: ein Blatt Karopapier auf dem Tisch */
+.schreiben{display:grid;align-content:start;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--flaeche);border-radius:20px;box-shadow:var(--schatten);overflow:hidden}
+.schreiben .leiste{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px 10px 18px;border-bottom:1.5px solid var(--linie)}.schreiben .leiste b{margin-right:auto;font-size:18px}
+.schreiben button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 13px;border:0;border-radius:12px;background:transparent;font-size:16px;font-weight:650}
+.schreiben [aria-pressed=true]{background:#1d2f6f;color:#fff}.schreiben [data-werkzeug=radierer][aria-pressed=true]{background:#ffd9e8;color:var(--text)}.schreiben [data-sicher]{background:var(--rot);color:#fff}
+.papier{background:#fff}.papier canvas{display:block;width:100%;cursor:crosshair;background-image:var(--karo)}
+.schreiben .mehr{justify-content:center;border-radius:0;border-top:1.5px solid var(--linie);color:var(--leise)}
+@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}

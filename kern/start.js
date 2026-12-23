@@ -16,7 +16,7 @@ export async function speicherOeffnen(ziel, { ipad = false } = {}) {
     } catch (e) { fehler = e.message; }
     await new Promise(weiter => {
       const name = a?.konto()?.username;
-      ziel.innerHTML = `<div class="anmelden"><h1>${ipad ? 'Dieses iPad muss angemeldet werden.' : 'Anmelden'}</h1><p>${ipad ? 'Das macht deine Lehrkraft mit dem Konto für die Prüfungs-iPads.' : 'Melde dich mit deinem Schulkonto an.'}</p>
+      ziel.innerHTML = `<div class="anmelden"><img src="icon.png" alt="HeLP"><h1>${ipad ? 'Dieses iPad muss angemeldet werden.' : 'Anmelden'}</h1><p>${ipad ? 'Das macht deine Lehrkraft mit dem Konto für die Prüfungs-iPads.' : 'Melde dich mit deinem Schulkonto an.'}</p>
 ${cfg ? '' : '<label>Schlüssel der Schule<input id="schluessel" placeholder="HELP-T1-…" autocomplete="off" spellcheck="false"></label>'}
 <p class="nein" role="alert">${esc(fehler)}</p><button class="knopf" id="anmelden">${name ? 'Neu anmelden' : 'Mit Microsoft anmelden'}</button></div>`;
       ziel.querySelector('#anmelden').onclick = async ev => {

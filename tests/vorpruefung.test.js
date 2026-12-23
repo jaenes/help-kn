@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auftrag, antwortLesen, pdf } from '../kern/vorpruefung.js';
+import { auftrag, antwortLesen, pdf, formelKasten } from '../kern/vorpruefung.js';
 const gut = '{"test":"ABC234","aufgaben":[{"nr":1,"urteil":"plausibel","grund":"3 : 100"},{"nr":3,"urteil":"Unplausibel","grund":"x"}]}';
 test('Antwort lesen, auch mit Text und Code-Zeichen darum', () => {
   const r = antwortLesen('Hier:\n```json\n' + gut + '\n```\nGruß', 'ABC234', [1, 3]);
@@ -22,4 +22,9 @@ test('PDF: Aufbau stimmt, Verweise zeigen auf die Objekte', () => {
   [...t.slice(x).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => assert.ok(t.startsWith(`${i + 1} 0 obj`, +m[1])));
   for (const m of t.matchAll(/\/Length (\d+) >>\nstream\n/g)) assert.ok(t.startsWith('\nendstream', m.index + m[0].length + +m[1]));
   assert.match(auftrag('ABC234', [1, 4]), /1, 4/);
+});
+test('Formelsatz: Brüche werden gesetzt, Unbekanntes bleibt als Quelltext stehen', () => {
+  const z = t => formelKasten(t, 12).z(0, 0);
+  const b = z('\\frac{12}{18} = 0{,}5'); assert.ok(!b.includes('frac') && b.includes(' l S')); assert.match(z('10\\,\\%'), /%/); assert.match(z('90^\\circ'), /\(°\)/);
+  assert.match(z('\\unbekannt{3}'), /unbekannt/); assert.match(z('\\frac{1'), /frac/); assert.ok(formelKasten('\\frac{1}{2}', 12).h > formelKasten('1', 12).h);
 });
