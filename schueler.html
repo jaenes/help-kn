@@ -54,6 +54,7 @@ const SOLO = sp.demo && param.has('solo');
 if (SOLO && !(await sp.alle('KN_Config')).length) await demoFuellen(sp);
 let wege = {}, wegOffen = new Set(), wegUhr = 0;
 const flaeche = sp.demo ? new Schreibflaeche(() => { wege[s.nr] = { ...wege[s.nr], d: flaeche.blatt.daten() }; wegOffen.add(s.nr); clearTimeout(wegUhr); wegUhr = setTimeout(() => wegSichern().catch(netz), 600); }) : null;
+const mitStift = () => !!flaeche && s.l?.Stift === true; // die Lehrkraft wählt: iPad oder Papier
 let wegReihe = Promise.resolve();
 function wegSichern() {
   clearTimeout(wegUhr); const id = s.id;
@@ -101,23 +102,23 @@ async function seite() {
   if (l.Status === 'freigegeben') return testSeite(l);
   if (l.Status === 'abgegeben') return `<div class="mitte">${person(l.Title)}<h1>Abgegeben.</h1><p class="leise">Dein Ergebnis kommt gleich.</p></div>`;
   const r = json(l.Ergebnis, {});
-  // Mit Schreibfläche liegt der Rechenweg schon beim Versuch: kein Code, kein Papier
-  if (flaeche) return `<div class="mitte">${r.bestanden ? zweig(l.Niveau, true) : person(l.Title)}<p class="urteil ${r.bestanden ? 'ja' : ''}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><p class="leise">${r.bestanden ? 'Deine Lehrkraft schaut sich noch deinen Rechenweg an.' : 'Beim nächsten Versuch in diesem Thema startest du mit Niveau A.'}</p><button class="knopf" data-tun="fertig">Fertig</button></div>`;
-  return `<div class="mitte">${r.bestanden ? zweig(l.Niveau, true) : ''}<p class="urteil ${r.bestanden ? 'ja' : 'nein'}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><div class="zettel"><span>Schreib diesen Code auf dein Nebenrechnungsblatt:</span><p class="code">${esc(l.Code)}</p></div><p class="leise">Deine Lehrkraft prüft noch deinen Rechenweg.</p><button class="knopf" data-tun="fertig">Code ist notiert</button></div>`;
+  // Auf dem iPad gerechnet: Dann liegt der Rechenweg schon beim Versuch: kein Code, kein Papier
+  if (mitStift()) return `<div class="mitte">${r.bestanden ? zweig(l.Niveau, true) : person(l.Title)}<p class="urteil ${r.bestanden ? 'ja' : ''}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><p class="leise">${r.bestanden ? 'Deine Lehrkraft schaut sich noch deinen Rechenweg an.' : 'Beim nächsten Versuch in diesem Thema startest du mit Niveau A.'}</p><button class="knopf" data-tun="fertig">Fertig</button></div>`;
+  return `<div class="mitte">${r.bestanden ? zweig(l.Niveau, true) : ''}<p class="urteil ${r.bestanden ? 'ja' : 'nein'}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><div class="zettel"><span>Schreib diesen Code auf dein Nebenrechnungsblatt:</span><p class="code">${esc(l.Code)}</p></div><p class="leise">${r.bestanden ? 'Deine Lehrkraft prüft noch deinen Rechenweg.' : 'Beim nächsten Versuch in diesem Thema startest du mit Niveau A.'}</p><button class="knopf" data-tun="fertig">Code ist notiert</button></div>`;
 }
 function testSeite(l) {
   const fragen = json(l.Fragen, []), f = fragen[s.nr], ru = s.sprache === 'ru', offen = fragen.filter((_, i) => s.antworten[i] == null).length, letzte = s.nr === fragen.length - 1;
   return `<header class="kopf"><div class="thema"><span>${motiv(l.Plan)}</span><div><b>${esc(l.Plan)} ${esc(l.Niveau)}</b><span class="leise">${esc(l.Title)}</span></div></div><span class="zeit zahl" data-ende="${esc(l.Ende)}" role="timer"></span>
 <div class="sprache" role="group" aria-label="Sprache der Aufgaben"><button data-sprache="de" aria-pressed="${!ru}">DE</button><button data-sprache="ru" aria-pressed="${ru}">RU</button></div></header>
 <nav class="nummern" aria-label="Aufgaben">${fragen.map((_, i) => `<button data-nr="${i}" class="${s.antworten[i] == null ? '' : 'da'}" ${i === s.nr ? 'aria-current="step"' : ''} aria-label="Aufgabe ${i + 1}${s.antworten[i] == null ? '' : ', beantwortet'}">${i + 1}</button>`).join('')}</nav>
-${flaeche ? '<div class="arbeit"><div class="aufgabe">' : ''}<p class="frage" ${ru && f.frageRU ? 'lang="ru"' : ''}>${formel(ru && f.frageRU || f.frage)}</p>
-<div class="optionen" role="radiogroup" aria-label="Antworten">${f.optionen.map((o, i) => `<button role="radio" data-antwort="${i}" aria-checked="${s.antworten[s.nr] === i}"><i></i><span>${formel(ru && f.optionenRU?.[i] || o)}</span></button>`).join('')}</div>${flaeche ? '</div><div id="schreib"></div></div>' : ''}
+${mitStift() ? '<div class="arbeit"><div class="aufgabe">' : ''}<p class="frage" ${ru && f.frageRU ? 'lang="ru"' : ''}>${formel(ru && f.frageRU || f.frage)}</p>
+<div class="optionen" role="radiogroup" aria-label="Antworten">${f.optionen.map((o, i) => `<button role="radio" data-antwort="${i}" aria-checked="${s.antworten[s.nr] === i}"><i></i><span>${formel(ru && f.optionenRU?.[i] || o)}</span></button>`).join('')}</div>${mitStift() ? '</div><div id="schreib"></div></div>' : ''}
 ${s.abgeben ? `<div class="hinweis" role="alert"><b>${offen ? `${offen === 1 ? 'Eine Aufgabe ist' : `${offen} Aufgaben sind`} noch offen.` : 'Alle Aufgaben sind beantwortet.'}</b><span>Nach der Abgabe kannst du nichts mehr ändern.</span><div class="weiter"><button class="knopf zwei" data-tun="weiterrechnen">Weiterrechnen</button><button class="knopf" data-tun="abgeben">Jetzt abgeben</button></div></div>`
   : `<div class="weiter"><button class="knopf zwei" data-nr="${s.nr - 1}" ${s.nr ? '' : 'disabled'}>Zurück</button><button class="knopf ${letzte ? 'zwei' : ''}" ${letzte ? 'hidden' : ''} data-nr="${s.nr + 1}">Weiter</button><button class="knopf ${letzte ? '' : 'zwei'}" data-tun="fragen">Abgeben</button></div>`}${fehlerZeile()}`;
 }
 async function abgeben() {
   if (s.gesendet) return; s.gesendet = true;
-  try { if (flaeche) { flaeche.fertig(); await wegSichern(); } await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten), Status: 'abgegeben' }); }
+  try { if (mitStift()) { flaeche.fertig(); await wegSichern(); } await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten), Status: 'abgegeben' }); }
   catch (e) { s.gesendet = false; throw e; }
 }
 function uhrStellen() {
@@ -175,7 +176,7 @@ function netz(e) {
 }
 if (SOLO) setInterval(async () => {
   if (!s.l) return; await verarbeiten(sp, s.l.Klasse).catch(() => {});
-  if (s.l?.Status === 'bereit') await freigeben(sp, s.id).catch(e => { s.fehler = e.message; });
+  if (s.l?.Status === 'bereit') await freigeben(sp, s.id, { stift: true }).catch(e => { s.fehler = e.message; });
 }, 1500);
 if (flaeche) addEventListener('pagehide', () => { wegSichern().catch(() => {}); });
 setInterval(uhrStellen, 500); laden().catch(netz); takt();

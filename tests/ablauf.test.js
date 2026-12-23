@@ -78,5 +78,19 @@ test('Demo-Aufgaben: Optionen eindeutig, Formeln setzbar, genug je Niveau', () =
     for (const s of [a.Frage, a.Loesungsweg, a.FrageRU, ...o]) { assert.ok(!/NaN|undefined/.test(s), a.Title); for (const m of s.matchAll(/\\\((.*?)\\\)/g)) katex.renderToString(m[1], { throwOnError: true }); assert.ok(!/\d\.\d/.test(s), a.Title + s); }
     (proNiveau[a.Plan + a.Niveau] ??= new Set()).add(a.Gruppe);
   }
+  assert.equal(Object.keys(proNiveau).length, 9, 'jedes Thema hat A, B und C');
   for (const [k, g] of Object.entries(proNiveau)) assert.ok(g.size >= (k.endsWith('A') ? 8 : 6), k);
+});
+test('Durchgefallen: Rückfall auf A nur in diesem Thema', async () => {
+  for (const n of 'ABC') {
+    const sp = await start(), id = await melden(sp, 'Ben R.', 'Prozentrechnung', n); assert.equal((await lobby(sp, id)).ErlaubteNiveaus, 'A;B;C');
+    await freigeben(sp, id); await sp.setzen('KN_Lobby', id, { Antworten: '[]', Status: 'abgegeben' }); await verarbeiten(sp, 'Demo 1'); await sp.weg('KN_Lobby', id);
+    const zwei = await melden(sp, 'Ben R.', 'Prozentrechnung'); assert.equal((await lobby(sp, zwei)).ErlaubteNiveaus, 'A'); await sp.weg('KN_Lobby', zwei);
+    const drei = await melden(sp, 'Ben R.', 'Bruchrechnung'); assert.equal((await lobby(sp, drei)).ErlaubteNiveaus, 'A;B;C');
+  }
+});
+test('Rechenweg-Wahl steht am Test, ohne Wahl kommt kein neues Feld dazu', async () => {
+  const sp = await start(), a = await melden(sp, 'Ben R.', 'Prozentrechnung', 'A'), b = await melden(sp, 'Emma T.', 'Prozentrechnung', 'A');
+  await freigeben(sp, a, { stift: true }); await freigeben(sp, b);
+  for (const f of [lobby, ergebnis]) { assert.equal((await f(sp, a)).Stift, true); assert.ok(!('Stift' in await f(sp, b))); }
 });

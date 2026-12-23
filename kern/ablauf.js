@@ -23,7 +23,9 @@ export async function verarbeiten(sp, klasse) {
   return fehler;
 }
 
-export async function freigeben(sp, id) {
+// stift: Rechenweg auf dem iPad statt auf Papier. Steht am Test, damit Umschalten keinen laufenden Test ändert. Bisher nur in der Demo.
+export async function freigeben(sp, id, { stift = false } = {}) {
+  const art = stift ? { Stift: true } : {};
   const lobby = await sp.alle('KN_Lobby'), l = lobby.find(x => x.id === id);
   if (!l || l.Status !== 'bereit') throw new Error('Dieser Eintrag ist nicht mehr bereit.');
   if (lobby.some(x => x.id !== id && x.SchuelerId === l.SchuelerId && x.Status !== 'ausgewertet')) throw new Error(`${l.Title} ist doppelt angemeldet. Bitte einen Eintrag entfernen.`);
@@ -41,8 +43,8 @@ export async function freigeben(sp, id) {
   // Erst der Test mit Lösungen (nur Lehrkräfte), dann die Fragen fürs iPad
   await sp.neu('KN_Ergebnisse', { Title: code, SchuelerId: l.SchuelerId, Anzeigename: l.Title, Klasse: l.Klasse, Plan: l.Plan, Niveau: l.Niveau,
     Start: new Date(start).toISOString(), Abgabe: null, AnzahlGesamt: test.length, Bestanden: false, Gewertet: true, LobbyId: String(id),
-    Test: JSON.stringify({ grenze: c.Bestehensgrenze, ende, fragen: test }), Bemerkung: '' });
-  await sp.setzen('KN_Lobby', id, { Fragen: JSON.stringify(fragen), Antworten: '[]', Ende: ende, Code: code, Status: 'freigegeben' });
+    Test: JSON.stringify({ grenze: c.Bestehensgrenze, ende, fragen: test }), Bemerkung: '', ...art });
+  await sp.setzen('KN_Lobby', id, { Fragen: JSON.stringify(fragen), Antworten: '[]', Ende: ende, Code: code, ...art, Status: 'freigegeben' });
 }
 
 const ergebnisZu = async (sp, l) => (await sp.alle('KN_Ergebnisse', { LobbyId: String(l.id) })).find(e => e.Title === l.Code);
