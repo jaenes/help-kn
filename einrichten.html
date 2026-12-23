@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HeLP KN einrichten</title>
+<style>
+body{font:16px/1.5 -apple-system,"Segoe UI",sans-serif;max-width:820px;margin:0 auto;padding:24px 16px;color:#1f1d26;background:#f4f3f7}
+h1{font-size:26px;margin:0}section{background:#fff;border-radius:12px;padding:16px 20px;margin:16px 0}h2{font-size:18px;margin:0 0 6px}
+button{font:inherit;font-weight:600;padding:9px 16px;border:0;border-radius:8px;background:#5b3f8c;color:#fff;cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button.zwei{background:#e8e3f1;color:#3d2a61}input{font:inherit;width:100%;box-sizing:border-box;padding:8px;margin:6px 0 10px;border:1px solid #aaa;border-radius:8px}
+.tab{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:10px}td,th{text-align:left;padding:7px 8px;border-top:1px solid #ddd;vertical-align:top}
+#meldung{white-space:pre-line;min-height:1.5em}.fehler{color:#a3182b}.gut{color:#176b3a}
+</style></head><body>
+<h1>HeLP KN einrichten</h1>
+<p>Einmalig, durch Besitzer der HeLP-Seite. Diese Seite legt nur Fehlendes an und löscht oder ändert keine vorhandenen Listen.</p>
+<p id="meldung" role="status"></p>
+<section><h2>1. Anmelden</h2>
+<div id="schluesselFeld" hidden><label>Schlüssel der Schule (HELP-T1-…)<input id="schluessel" autocomplete="off" spellcheck="false"></label></div>
+<p id="konto">Nicht angemeldet.</p><button id="anmelden">Mit Schulkonto anmelden</button></section>
+<section><h2>2. Listen</h2><button id="pruefen" class="zwei" disabled>Nur prüfen</button> <button id="anlegen" disabled>Fehlende Listen anlegen</button><div class="tab" id="listen"></div></section>
+<section><h2>3. Rechte</h2><p>Rechte bitte sofort nach dem Anlegen einstellen, bevor Daten hineinkommen. Die Links dazu stehen nach dem Prüfen oben in der Tabelle, die Schritte in EINRICHTUNG.md.</p></section>
+<section><h2>4. iPad-Konto testen</h2><p>Dafür oben mit dem Konto der Prüfungs-iPads anmelden. Es wird nur gelesen.</p><button id="ipad" class="zwei" disabled>Zugriff des iPad-Kontos testen</button><div class="tab" id="ipadErgebnis"></div></section>
+<script src="msal/msal-browser.min.js"></script>
+<script type="module">
+import { LISTEN, SEITE, seiteHolen, pruefen, anlegen, ipadLesetest, rechteLink } from './kern/listen.js';
+import { schluesselLesen, anmeldung } from './kern/graph.js';
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const melde = (t, art = '') => { $('meldung').textContent = t; $('meldung').className = art; };
+let cfg = null, a = null;
+// HeLP Desk läuft auf derselben Adresse: ein dort eingetragener Schlüssel gilt auch hier
+try { cfg = JSON.parse(localStorage.getItem('help-m365') || 'null'); } catch { }
+$('schluesselFeld').hidden = !!cfg;
+function kontoZeigen() {
+  const k = a?.konto(); $('konto').textContent = k ? `Angemeldet als ${k.username}` : 'Nicht angemeldet.';
+  $('anmelden').textContent = k ? 'Anderes Konto' : 'Mit Schulkonto anmelden';
+  for (const id of ['pruefen', 'anlegen', 'ipad']) $(id).disabled = !k;
+}
+async function tun(text, f) {
+  const kn = [...document.querySelectorAll('button')]; kn.forEach(b => b.disabled = true); melde(text);
+  try { await f(); } catch (e) { melde(e.message, 'fehler'); }
+  kn.forEach(b => b.disabled = false); kontoZeigen();
+}
+const lesen = p => a.graph(p), schreiben = (p, json) => a.graph(p, { json, scopes: ['Sites.Manage.All'] });
+function tabelle(v) {
+  $('listen').innerHTML = '<table><tr><th>Liste</th><th>Stand</th><th>iPad-Konto</th><th></th></tr>' + v.map(l => `<tr><td>${esc(l.name)}</td><td class="${l.id && !l.fehlt.length && !l.falsch.length ? 'gut' : 'fehler'}">${!l.id ? 'fehlt' : [l.fehlt.length ? 'Spalten fehlen: ' + esc(l.fehlt.join(', ')) : '', l.falsch.length ? 'falscher Typ: ' + esc(l.falsch.join(', ')) : ''].filter(Boolean).join('; ') || 'vollständig'}</td><td>${LISTEN[l.name].ipad || 'kein Zugriff'}</td><td>${l.id ? `<a target="_blank" rel="noopener" href="${esc(rechteLink(SEITE, l.id))}">Rechte öffnen</a>` : ''}</td></tr>`).join('') + '</table>';
+}
+$('anmelden').onclick = () => tun('Anmeldung läuft …', async () => {
+  if (!cfg) { cfg = schluesselLesen($('schluessel').value); localStorage.setItem('help-m365', JSON.stringify(cfg)); $('schluesselFeld').hidden = true; }
+  a ??= await anmeldung(cfg); await a.anmelden(); melde('');
+});
+$('pruefen').onclick = () => tun('Prüfe …', async () => { const v = await pruefen(lesen, await seiteHolen(lesen)); tabelle(v); melde('Geprüft. Es wurde nichts verändert.'); });
+$('anlegen').onclick = () => { if (confirm('Die fehlenden KN-Listen jetzt auf der HeLP-Seite anlegen? Vorhandenes bleibt unverändert.')) tun('Lege an …', async () => {
+  const v = await anlegen(schreiben, await seiteHolen(lesen), t => melde(t)); tabelle(v); melde('Fertig. Jetzt bei jeder Liste die Rechte einstellen.', 'gut'); }); };
+$('ipad').onclick = () => tun('Teste …', async () => {
+  const v = await ipadLesetest(lesen, await seiteHolen(lesen));
+  $('ipadErgebnis').innerHTML = '<table><tr><th>Liste</th><th>Soll</th><th>Ist</th></tr>' + v.map(t => `<tr><td>${esc(t.name)}</td><td>${t.soll ? 'sichtbar' : 'gesperrt'}</td><td class="${t.ok ? 'gut' : 'fehler'}">${t.sieht ? 'sichtbar' : 'nicht sichtbar'}</td></tr>`).join('') + '</table>';
+  const ok = v.every(t => t.ok); melde(ok ? `Lesezugriff passt für ${a.konto().username}.` : 'Die Rechte stimmen noch nicht, siehe Tabelle.', ok ? 'gut' : 'fehler');
+});
+if (cfg) tun('', async () => { a = await anmeldung(cfg); }); else kontoZeigen();
+</script></body></html>

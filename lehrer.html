@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Könnensnachweise, Lehrkraft</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="katex/katex.min.css"><link rel="stylesheet" href="kern/stil.css">
+<style>
+body{font-size:16px}header{background:var(--flaeche);border-bottom:1px solid var(--linie);padding:12px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+header h1{font-size:20px;margin-right:auto}select{padding:9px 12px;border:1.5px solid var(--linie);border-radius:10px;background:var(--flaeche);min-height:44px}
+.reiter{display:flex;gap:4px}.reiter button{border:0;background:none;padding:10px 14px;min-height:44px;border-radius:10px;font-weight:600;color:var(--leise)}.reiter [aria-selected=true]{background:var(--bg);color:var(--text)}
+main{max-width:1180px;margin:0 auto;padding:24px;display:grid;gap:28px}
+.titel{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;min-height:48px}
+.karten{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.karte{background:var(--flaeche);border-radius:14px;padding:16px;display:grid;gap:12px;align-content:space-between}.karte.bereit{box-shadow:inset 0 0 0 2px var(--gruen)}.karte.doppelt{box-shadow:inset 0 0 0 2px var(--rot)}
+.karte b{font-size:20px;display:block}.karte .plan{font-weight:600}.karte div.tun{display:flex;gap:8px}.karte .knopf{padding:9px 14px;min-height:44px}.karte .knopf:first-child:not(.zwei){flex:1}
+.gruen{background:var(--gruen)}.zeilen{background:var(--flaeche);border-radius:14px;overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px 14px;border-top:1px solid var(--linie);white-space:nowrap}tr:first-child th{border:0;color:var(--leise);font-weight:600;font-size:14px}
+td .knopf{padding:6px 12px;min-height:40px}.leer{background:var(--flaeche);border-radius:14px;padding:22px;color:var(--leise)}
+.balken{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}.balken i{display:block;height:100%;background:var(--plan)}
+.ja{color:var(--gruen);font-weight:650}.nein{color:var(--rot);font-weight:650}.aus td:not(:last-child){color:var(--leise);text-decoration:line-through}.aus td.frei{text-decoration:none}
+#meldung{color:var(--rot);font-weight:600;white-space:pre-line}#meldung:empty{display:none}#namen input,#namen textarea{width:100%;font:inherit;padding:10px;margin-top:4px;border:1.5px solid var(--linie);border-radius:10px}
+dialog{border:0;border-radius:18px;padding:24px;width:min(720px,calc(100vw - 24px));max-height:88vh}dialog::backdrop{background:rgba(31,29,38,.5)}.auf{padding:14px 0;border-top:1px solid var(--linie);display:grid;gap:6px}
+.auf ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}.auf li{border:1.5px solid var(--linie);border-radius:10px;padding:5px 10px}.auf li.r{border-color:var(--gruen)}.auf li.f{border-color:var(--rot)}.auf li small{display:block}
+@media(max-width:600px){main{padding:16px}header{padding:10px 16px}}
+</style></head><body>
+<header><h1>Könnensnachweise</h1><div class="reiter" role="tablist"><button role="tab" data-reiter="lobby">Lobby</button><button role="tab" data-reiter="ergebnisse">Ergebnisse</button><button role="tab" data-reiter="klassen">Klassen</button></div><label id="klasseWahl">Klasse <select id="klasse"></select></label><span class="leise" id="phase"></span></header>
+<main><p id="meldung" role="alert"></p><div id="inhalt" style="display:grid;gap:28px"></div></main><dialog id="detail"></dialog>
+<script src="katex/katex.min.js"></script><script src="msal/msal-browser.min.js"></script>
+<script type="module">
+import { speicherOeffnen } from './kern/start.js';
+import { verarbeiten, freigeben, entfernen, json } from './kern/ablauf.js';
+import { phaseHeute } from './kern/regeln.js';
+import { esc, formel, uhr, lesbar, kurzname } from './kern/ui.js';
+const $ = s => document.querySelector(s);
+document.querySelector('header').hidden = true;
+const sp = await speicherOeffnen($('#inhalt'));
+document.querySelector('header').hidden = false; $('#inhalt').innerHTML = '';
+const s = { klasse: localStorage.getItem('kn-lehrer-klasse') || '', reiter: 'lobby', sicher: null, meldung: '', arbeitet: false };
+let gezeigt = '';
+const farben = async () => Object.fromEntries((await sp.alle('KN_Config')).map(c => [c.Plan, lesbar(c.Farbe)]));
+const weg = l => `<button class="knopf ${s.sicher === l.id ? 'gefahr' : 'zwei'}" data-weg="${esc(l.id)}">${s.sicher === l.id ? 'Wirklich?' : l.Status === 'freigegeben' ? 'Abbrechen' : 'Entfernen'}</button>`;
+const urteil = b => b ? '<span class="ja">bestanden</span>' : '<span class="nein">nicht bestanden</span>';
+async function lobbySeite() {
+  const [v, f] = await Promise.all([sp.alle('KN_Lobby', { Klasse: s.klasse }), farben()]);
+  const mit = (...st) => v.filter(l => st.includes(l.Status)), zahl = l => v.filter(x => x.SchuelerId === l.SchuelerId && x.Status !== 'ausgewertet').length;
+  const bereit = mit('bereit'), waehlt = mit('angemeldet', 'niveauwahl'), test = mit('freigegeben', 'abgegeben'), fertig = mit('ausgewertet');
+  const kopf = l => `<div><b>${esc(l.Title)}</b><span class="plan" style="color:${f[l.Plan]}">${esc(l.Plan)}${l.Niveau ? ' ' + esc(l.Niveau) : ''}</span>`;
+  return `<section><div class="titel"><h2>Bereit (${bereit.length})</h2>${bereit.length > 1 ? `<button class="knopf gruen" data-alle ${s.arbeitet ? 'disabled' : ''}>Alle freigeben</button>` : ''}</div>
+${bereit.length ? `<div class="karten">${bereit.map(l => `<article class="karte ${zahl(l) > 1 ? 'doppelt' : 'bereit'}">${kopf(l)}<div class="leise">${zahl(l) > 1 ? '<span class="nein">doppelt angemeldet</span>' : `wartet seit <span class="zahl" data-seit="${esc(l.geaendert)}"></span>`}</div></div><div class="tun"><button class="knopf gruen" data-frei="${esc(l.id)}" ${s.arbeitet || zahl(l) > 1 ? 'disabled' : ''}>Freigeben</button>${weg(l)}</div></article>`).join('')}</div>` : '<p class="leer">Noch niemand bereit. Sobald sich jemand anmeldet und ein Niveau wählt, erscheint der Name hier.</p>'}</section>
+${waehlt.length ? `<section><div class="titel"><h2>Wählt noch (${waehlt.length})</h2></div><div class="karten">${waehlt.map(l => `<article class="karte">${kopf(l)}<div class="leise">offen: ${l.Status === 'angemeldet' ? 'wird geprüft' : esc(String(l.ErlaubteNiveaus || '').replaceAll(';', ', ')) || 'kein Niveau'}</div></div><div class="tun">${weg(l)}</div></article>`).join('')}</div></section>` : ''}
+${test.length ? `<section><div class="titel"><h2>Im Test (${test.length})</h2></div><div class="karten">${test.map(l => { const n = json(l.Fragen, []).length, a = json(l.Antworten, []).filter(x => x != null).length; return `<article class="karte">${kopf(l)}</div><div style="--plan:${f[l.Plan]}"><div class="titel" style="margin:0;min-height:0"><span class="leise">${a} von ${n} beantwortet</span><span class="zahl" data-ende="${esc(l.Ende)}"></span></div><div class="balken"><i style="width:${n ? a / n * 100 : 0}%"></i></div></div><div class="tun">${weg(l)}</div></article>`; }).join('')}</div></section>` : ''}
+${fertig.length ? `<section><div class="titel"><h2>Gerade fertig (${fertig.length})</h2></div><div class="karten">${fertig.map(l => { const r = json(l.Ergebnis, {}); return `<article class="karte">${kopf(l)}</div><div>${urteil(r.bestanden)}<br><span class="leise">${r.richtig} von ${r.gesamt}, Code ${esc(l.Code)}</span></div></article>`; }).join('')}</div></section>` : ''}`;
+}
+async function ergebnisSeite() {
+  const v = (await sp.alle('KN_Ergebnisse', { Klasse: s.klasse })).filter(e => e.Abgabe).sort((a, b) => Date.parse(b.Abgabe) - Date.parse(a.Abgabe));
+  if (!v.length) return '<p class="leer">In dieser Klasse gibt es noch keine Ergebnisse.</p>';
+  return `<div class="zeilen"><table><tr><th>Name</th><th>Code</th><th>Test</th><th>Richtig</th><th>Laut App</th><th>Abgabe</th><th></th></tr>${v.map(e => `<tr class="${e.Gewertet === false ? 'aus' : ''}"><td>${esc(e.Anzeigename)}</td><td class="zahl">${esc(e.Title)}</td><td>${esc(e.Plan)} ${esc(e.Niveau)}</td><td class="zahl">${e.AnzahlRichtig ?? '–'} von ${e.AnzahlGesamt}</td><td>${e.AnzahlRichtig == null ? 'abgebrochen' : urteil(e.Bestanden)}</td><td class="zahl">${new Date(e.Abgabe).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td class="frei">${e.Test ? `<button class="knopf zwei" data-detail="${esc(e.id)}">Ansehen</button> ` : ''}${e.AnzahlRichtig == null ? '' : `<button class="knopf zwei" data-gewertet="${esc(e.id)}">${e.Gewertet === false ? 'Wieder werten' : 'Nicht werten'}</button>`}</td></tr>`).join('')}</table></div><p class="leise">„Nicht werten“ zählt nicht für die Freischaltung. Der Versuch bleibt gespeichert.</p>`;
+}
+async function detail(id) {
+  const e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === id), t = json(e.Test, { fragen: [] }), a = json(e.Antworten, []);
+  $('#detail').innerHTML = `<div class="titel"><div><h2>${esc(e.Anzeigename)}, ${esc(e.Plan)} ${esc(e.Niveau)}</h2><span class="leise">Code ${esc(e.Title)}${e.Bemerkung ? ', ' + esc(e.Bemerkung) : ''}</span></div><button class="knopf zwei" data-zu>Schließen</button></div>${t.fragen.map((f, i) => `<div class="auf"><div><b>${i + 1}.</b> ${formel(f.frage)}</div><ul>${f.optionen.map((o, j) => `<li class="${f.richtig.includes(j) ? 'r' : a[i] === j ? 'f' : ''}">${formel(o)}${a[i] === j ? `<small class="${f.richtig.includes(j) ? 'ja' : 'nein'}">gewählt</small>` : ''}</li>`).join('')}</ul>${a[i] == null ? '<span class="nein">nicht beantwortet</span>' : ''}<div class="leise">Lösungsweg: ${formel(f.loesung)}</div></div>`).join('')}`;
+  $('#detail').showModal();
+}
+async function klassenSeite() {
+  const v = (await sp.alle('KN_Schueler')).filter(x => x.Klasse === s.klasse).sort((a, b) => a.Title.localeCompare(b.Title, 'de'));
+  return `<section><div class="titel"><h2>Namen eintragen</h2></div><form id="namen" class="leer" style="display:grid;gap:12px;color:inherit"><label>Klasse<br><input id="nKlasse" required maxlength="40" value="${esc(s.klasse)}" placeholder="z. B. BF1WV26c"></label><label>Namen, eine Person pro Zeile<br><textarea id="nNamen" rows="8" required placeholder="Lena Müller&#10;Kaya, Ali"></textarea></label><p class="leise">Gespeichert wird nur Vorname und erster Buchstabe des Nachnamens, zum Beispiel „Lena M.“.</p><div id="nVorschau"></div><div><button class="knopf" type="submit">Eintragen</button></div></form></section>
+${v.length ? `<section><div class="titel"><h2>${esc(s.klasse)} (${v.filter(x => x.Aktiv !== false).length})</h2></div><div class="zeilen"><table><tr><th>Name</th><th></th></tr>${v.map(x => `<tr><td class="${x.Aktiv === false ? 'leise' : ''}">${esc(x.Title)}${x.Aktiv === false ? ', ausgeblendet' : ''}</td><td><button class="knopf zwei" data-aktiv="${esc(x.id)}">${x.Aktiv === false ? 'Einblenden' : 'Ausblenden'}</button></td></tr>`).join('')}</table></div></section>` : ''}`;
+}
+const namenLesen = () => $('#nNamen').value.split('\n').map(kurzname).filter(Boolean);
+document.addEventListener('input', e => { if (e.target.id === 'nNamen') { const n = namenLesen(); $('#nVorschau').textContent = n.length ? `${n.length} Namen: ${n.join(', ')}` : ''; } });
+document.addEventListener('submit', async e => {
+  e.preventDefault(); if (e.target.id !== 'namen') return; const b = e.target.querySelector('button'); if (b.disabled) return;
+  const klasse = $('#nKlasse').value.trim(), n = namenLesen(), alt = (await sp.alle('KN_Schueler')).filter(x => x.Klasse === klasse).map(x => x.Title);
+  const doppelt = n.filter((x, i) => n.indexOf(x) !== i || alt.includes(x));
+  if (doppelt.length) { s.meldung = `Diese Namen gibt es in ${klasse} doppelt: ${[...new Set(doppelt)].join(', ')}. Bitte unterscheidbar machen, zum Beispiel „Lena Mü.“.`; $('#meldung').textContent = s.meldung; return; }
+  b.disabled = true;
+  try { for (const x of n) await sp.neu('KN_Schueler', { Title: x, Klasse: klasse, Aktiv: true }); s.klasse = klasse; localStorage.setItem('kn-lehrer-klasse', klasse); s.meldung = ''; gezeigt = ''; }
+  catch (f) { s.meldung = f.message; b.disabled = false; }
+  takt();
+});
+async function zeigen() {
+  const klassen = [...new Set((await sp.alle('KN_Schueler')).map(x => x.Klasse))].sort();
+  if (!klassen.includes(s.klasse)) s.klasse = klassen[0] || '';
+  if (!klassen.length) s.reiter = 'klassen';
+  const h = await { lobby: lobbySeite, ergebnisse: ergebnisSeite, klassen: klassenSeite }[s.reiter]();
+  const p = phaseHeute(await sp.alle('KN_Phasen'), sp.jetzt());
+  const opt = klassen.map(k => `<option ${k === s.klasse ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  if ($('#klasse').dataset.h !== opt) { $('#klasse').innerHTML = opt; $('#klasse').dataset.h = opt; }
+  $('#phase').textContent = p ? `Zeitlimit heute: ${p.Minuten} Minuten` : 'Kein Zeitlimit für heute eingetragen';
+  document.querySelectorAll('[data-reiter]').forEach(b => b.setAttribute('aria-selected', b.dataset.reiter === s.reiter));
+  if ($('#meldung').textContent !== s.meldung) $('#meldung').textContent = s.meldung;
+  if (h !== gezeigt) { gezeigt = h; $('#inhalt').innerHTML = h; } uhren();
+}
+function uhren() {
+  document.querySelectorAll('[data-ende]').forEach(z => { z.textContent = uhr(Date.parse(z.dataset.ende) - sp.jetzt()); });
+  document.querySelectorAll('[data-seit]').forEach(z => { z.textContent = uhr(sp.jetzt() - Date.parse(z.dataset.seit)); });
+}
+let laeuft = false, nochmal = false;
+async function takt() {
+  if (laeuft) { nochmal = true; return; } laeuft = true;
+  try { do { nochmal = false; const f = s.klasse ? await verarbeiten(sp, s.klasse) : []; if (f.length) s.meldung = f.join('\n'); await zeigen(); } while (nochmal); }
+  catch (e) { $('#meldung').textContent = e.message; if (e.anmelden) $('#meldung').insertAdjacentHTML('beforeend', ' <button class="knopf" data-neu>Neu anmelden</button>'); } finally { laeuft = false; }
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b || b.disabled || b.type === 'submit' && b.form) return; const d = b.dataset; const sicher = s.sicher; s.sicher = null; s.meldung = '';
+  try {
+    if (d.reiter) s.reiter = d.reiter;
+    else if (d.frei || 'alle' in d) {
+      if (s.arbeitet) return; s.arbeitet = true;
+      const ids = d.frei ? [d.frei] : (await sp.alle('KN_Lobby', { Klasse: s.klasse })).filter(l => l.Status === 'bereit').map(l => l.id), f = [];
+      for (const id of ids) try { await freigeben(sp, id); } catch (e) { f.push(e.message); }
+      s.arbeitet = false; s.meldung = f.join('\n');
+    } else if (d.weg) { if (sicher === d.weg) await entfernen(sp, d.weg); else s.sicher = d.weg; }
+    else if (d.gewertet) { const e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === d.gewertet); await sp.setzen('KN_Ergebnisse', e.id, { Gewertet: e.Gewertet === false }); }
+    else if (d.aktiv) { const x = (await sp.alle('KN_Schueler')).find(y => y.id === d.aktiv); await sp.setzen('KN_Schueler', x.id, { Aktiv: x.Aktiv === false }); }
+    else if (d.detail) await detail(d.detail);
+    else if ('zu' in d) $('#detail').close();
+    else if ('neu' in d) { await sp.erneuern(); $('#meldung').textContent = ''; }
+  } catch (e) { s.meldung = e.message; }
+  takt();
+});
+$('#klasse').onchange = e => { s.klasse = e.target.value; localStorage.setItem('kn-lehrer-klasse', s.klasse); s.sicher = null; s.meldung = ''; takt(); };
+if (sp.demo) sp.abo(takt);
+setInterval(uhren, 1000); setInterval(takt, sp.takt.lehrer); takt();
+</script></body></html>

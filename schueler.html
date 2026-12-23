@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Könnensnachweis</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="katex/katex.min.css"><link rel="stylesheet" href="kern/stil.css">
+<style>
+main{max-width:760px;margin:0 auto;padding:28px 20px 40px;min-height:100vh;display:flex;flex-direction:column;gap:20px}
+.pfad{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px}
+.wahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.wahl button{min-height:72px;padding:14px 18px;text-align:left;font-size:20px;font-weight:600;background:var(--flaeche);border:1.5px solid var(--linie);border-radius:14px}
+.wahl button:not(:disabled):active{border-color:var(--text)}.wahl button small{display:block;font-size:15px;font-weight:400;color:var(--leise)}
+.wahl button:disabled{background:transparent;color:var(--leise);cursor:default}.wahl .plan{border-left:8px solid var(--plan)}
+.niveaus{grid-template-columns:repeat(3,1fr)}.niveaus button{font-size:34px;min-height:128px}
+.mitte{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px}
+.mitte p{max-width:36ch}.wer{font-size:20px;font-weight:600}
+.warten{width:64px;height:64px;border-radius:50%;border:7px solid var(--linie);border-top-color:var(--plan);animation:dreh 1.4s linear infinite}@keyframes dreh{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.warten{animation-duration:8s}}
+.kopf{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.kopf b{display:block}.zeit{font-size:26px;font-weight:700}.zeit.knapp{color:var(--rot)}
+.sprache{display:flex;border:1.5px solid var(--linie);border-radius:10px;overflow:hidden}.sprache button{border:0;background:var(--flaeche);min-width:48px;min-height:44px;font-weight:650}.sprache [aria-pressed=true]{background:var(--text);color:#fff}
+.nummern{display:flex;flex-wrap:wrap;gap:8px}.nummern button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--linie);background:var(--flaeche);font-weight:650}
+.nummern .da{background:var(--plan);border-color:var(--plan);color:#fff}.nummern [aria-current]{outline:3px solid var(--text);outline-offset:2px}
+.frage{font-size:23px;line-height:1.5}.optionen{display:grid;gap:10px}
+.optionen button{display:flex;align-items:center;gap:14px;text-align:left;min-height:60px;padding:10px 16px;font-size:20px;background:var(--flaeche);border:2px solid var(--linie);border-radius:14px}
+.optionen i{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--leise)}.optionen [aria-checked=true]{border-color:var(--plan)}.optionen [aria-checked=true] i{border:8px solid var(--plan)}
+.weiter{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.hinweis{background:var(--flaeche);border-radius:14px;padding:16px 18px;display:grid;gap:12px}
+.code{font:700 52px/1 ui-monospace,Menlo,monospace;letter-spacing:.04em}.urteil{font-size:30px;font-weight:700}.ja{color:var(--gruen)}.nein{color:var(--rot)}
+#fehler{color:var(--rot);font-weight:600}#fehler:empty{display:none}
+@media(max-width:480px){.niveaus button{min-height:96px;font-size:28px;padding:12px}.code{font-size:42px}main{padding:16px 14px 28px}}
+</style></head><body><main id="app"></main>
+<script src="katex/katex.min.js"></script><script src="msal/msal-browser.min.js"></script>
+<script type="module">
+import { speicherOeffnen } from './kern/start.js';
+import { json } from './kern/ablauf.js';
+import { esc, formel, uhr, lesbar } from './kern/ui.js';
+const $ = s => document.querySelector(s), app = $('#app'), param = new URLSearchParams(location.search);
+const MERK = 'kn-geraet:' + (param.get('geraet') || '1');
+const sp = await speicherOeffnen(app, { ipad: true });
+// Was sich dieses iPad merkt: nur die Nummer des laufenden Eintrags
+const s = { klasse: param.get('klasse') || '', schueler: null, id: localStorage.getItem(MERK), l: null, nr: 0, sprache: 'de', antworten: [], abgeben: false, fehler: '', gesendet: false };
+let gezeigt = '';
+const merken = id => { s.id = id; id ? localStorage.setItem(MERK, id) : localStorage.removeItem(MERK); };
+function vonVorn(meldung = '') { merken(null); Object.assign(s, { klasse: param.get('klasse') || '', schueler: null, l: null, nr: 0, sprache: 'de', antworten: [], abgeben: false, fehler: meldung, gesendet: false }); return zeigen(); }
+const fehlerZeile = () => `<p id="fehler" role="alert">${esc(s.fehler)}</p>`;
+const pfad = (text, zurueck) => `<div class="pfad"><span class="leise">${esc(text)}</span>${zurueck ? '<button class="knopf zwei" data-tun="zurueck">Zurück</button>' : ''}</div>`;
+const farbe = async plan => { const c = (await sp.alle('KN_Config')).find(x => x.Plan === plan); app.style.setProperty('--plan', lesbar(c?.Farbe)); };
+
+async function zeigen() {
+  const h = (sp.sieht('KN_Aufgaben') && !sp.demo ? '<p class="hinweis"><b>Testbetrieb: Hier ist eine Lehrkraft angemeldet.</b> Für Schülerinnen und Schüler bitte das Konto der Prüfungs-iPads verwenden.</p>' : '') + await seite(); if (h === gezeigt) return;
+  gezeigt = h; app.innerHTML = h; uhrStellen();
+}
+async function seite() {
+  if (!s.l) {
+    const alle = (await sp.alle('KN_Schueler')).filter(x => x.Aktiv !== false);
+    if (!alle.length) return '<div class="mitte"><h1>Noch keine Klassen</h1><p>Die Lehrkraft muss zuerst Namen eintragen.</p></div>';
+    if (!s.klasse) return `${fehlerZeile()}<h1>In welcher Klasse bist du?</h1><div class="wahl">${[...new Set(alle.map(x => x.Klasse))].sort().map(k => `<button data-klasse="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
+    if (!s.schueler) return `${pfad(s.klasse, !param.get('klasse'))}${fehlerZeile()}<h1>Wer bist du?</h1><div class="wahl">${alle.filter(x => x.Klasse === s.klasse).sort((a, b) => a.Title.localeCompare(b.Title, 'de')).map(x => `<button data-schueler="${esc(x.id)}">${esc(x.Title)}</button>`).join('')}</div>`;
+    const plaene = new Map((await sp.alle('KN_Config')).filter(c => c.Aktiv !== false).map(c => [c.Plan, c.Farbe]));
+    return `${pfad(`${s.schueler.Title}, ${s.klasse}`, true)}${fehlerZeile()}<h1>Welches Thema?</h1><div class="wahl">${[...plaene].map(([p, f]) => `<button class="plan" style="--plan:${lesbar(f)}" data-plan="${esc(p)}">${esc(p)}</button>`).join('')}</div>`;
+  }
+  const l = s.l, wer = `<p class="wer">${esc(l.Title)}, ${esc(l.Plan)}${l.Niveau ? ` ${esc(l.Niveau)}` : ''}</p>`;
+  if (l.Status === 'angemeldet') return `${pfad('', true)}<div class="mitte"><div class="warten"></div>${wer}<p class="leise">Dein Stand wird abgerufen …</p></div>`;
+  if (l.Status === 'niveauwahl') {
+    const frei = String(l.ErlaubteNiveaus || '').split(';').filter(Boolean);
+    const text = { A: 'Basis', B: 'Anwendung', C: 'Transfer' };
+    return `${pfad(`${l.Title}, ${l.Plan}`, true)}${fehlerZeile()}<h1>${frei.length ? 'Welches Niveau?' : 'Hier ist gerade kein Niveau offen.'}</h1><div class="wahl niveaus">${['A', 'B', 'C'].map(n => `<button data-niveau="${n}" ${frei.includes(n) ? '' : 'disabled'}>${n}<small>${text[n]}${frei.includes(n) ? '' : ', gesperrt'}</small></button>`).join('')}</div>${frei.length ? '' : '<p>Hast du das Thema schon abgeschlossen? Sonst frag deine Lehrkraft.</p>'}`;
+  }
+  if (l.Status === 'bereit') return `${pfad('', true)}<div class="mitte"><div class="warten"></div><h1>Du bist bereit.</h1>${wer}<p class="leise">Der Test startet, sobald deine Lehrkraft dich freigibt.</p></div>`;
+  if (l.Status === 'freigegeben') return testSeite(l);
+  if (l.Status === 'abgegeben') return `<div class="mitte"><div class="warten"></div><h1>Abgegeben.</h1><p class="leise">Dein Ergebnis kommt gleich.</p></div>`;
+  const r = json(l.Ergebnis, {});
+  return `<div class="mitte"><p class="urteil ${r.bestanden ? 'ja' : 'nein'}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><p class="leise">Schreib diesen Code auf dein Nebenrechnungsblatt:</p><p class="code">${esc(l.Code)}</p><p class="leise">Deine Lehrkraft prüft noch deinen Rechenweg.</p><button class="knopf" data-tun="fertig">Code ist notiert</button></div>`;
+}
+function testSeite(l) {
+  const fragen = json(l.Fragen, []), f = fragen[s.nr], ru = s.sprache === 'ru', offen = fragen.filter((_, i) => s.antworten[i] == null).length, letzte = s.nr === fragen.length - 1;
+  return `<header class="kopf"><div><b>${esc(l.Plan)} ${esc(l.Niveau)}</b><span class="leise">${esc(l.Title)}</span></div><span class="zeit zahl" data-ende="${esc(l.Ende)}" role="timer"></span>
+<div class="sprache" role="group" aria-label="Sprache der Aufgaben"><button data-sprache="de" aria-pressed="${!ru}">DE</button><button data-sprache="ru" aria-pressed="${ru}">RU</button></div></header>
+<nav class="nummern" aria-label="Aufgaben">${fragen.map((_, i) => `<button data-nr="${i}" class="${s.antworten[i] == null ? '' : 'da'}" ${i === s.nr ? 'aria-current="step"' : ''} aria-label="Aufgabe ${i + 1}${s.antworten[i] == null ? '' : ', beantwortet'}">${i + 1}</button>`).join('')}</nav>
+<p class="frage" ${ru && f.frageRU ? 'lang="ru"' : ''}>${formel(ru && f.frageRU || f.frage)}</p>
+<div class="optionen" role="radiogroup" aria-label="Antworten">${f.optionen.map((o, i) => `<button role="radio" data-antwort="${i}" aria-checked="${s.antworten[s.nr] === i}"><i></i><span>${formel(ru && f.optionenRU?.[i] || o)}</span></button>`).join('')}</div>
+${s.abgeben ? `<div class="hinweis" role="alert"><b>${offen ? `${offen === 1 ? 'Eine Aufgabe ist' : `${offen} Aufgaben sind`} noch offen.` : 'Alle Aufgaben sind beantwortet.'}</b><span>Nach der Abgabe kannst du nichts mehr ändern.</span><div class="weiter"><button class="knopf zwei" data-tun="weiterrechnen">Weiterrechnen</button><button class="knopf" data-tun="abgeben">Jetzt abgeben</button></div></div>`
+  : `<div class="weiter"><button class="knopf zwei" data-nr="${s.nr - 1}" ${s.nr ? '' : 'disabled'}>Zurück</button><button class="knopf ${letzte ? 'zwei' : ''}" ${letzte ? 'hidden' : ''} data-nr="${s.nr + 1}">Weiter</button><button class="knopf ${letzte ? '' : 'zwei'}" data-tun="fragen">Abgeben</button></div>`}${fehlerZeile()}`;
+}
+async function abgeben() {
+  if (s.gesendet) return; s.gesendet = true;
+  try { await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten), Status: 'abgegeben' }); }
+  catch (e) { s.gesendet = false; throw e; }
+}
+function uhrStellen() {
+  const z = $('[data-ende]'); if (!z) return;
+  const rest = Date.parse(z.dataset.ende) - sp.jetzt(); z.textContent = uhr(rest); z.classList.toggle('knapp', rest < 2 * 6e4);
+  if (rest <= 0) abgeben().then(laden).catch(e => { s.fehler = 'Die Abgabe hat nicht geklappt. ' + e.message; });
+}
+let laeuft = null, tippen = false;
+function laden() { return laeuft ??= (async () => {
+  if (s.id) {
+    const l = await sp.eins('KN_Lobby', s.id);
+    if (!l) return vonVorn(s.l ? 'Dein Eintrag wurde beendet. Melde dich neu an oder frag deine Lehrkraft.' : '');
+    if (l.Status === 'freigegeben' && s.l?.Status !== 'freigegeben') { s.antworten = json(l.Antworten, []); s.nr = 0; s.sprache = 'de'; s.abgeben = false; }
+    if (s.l?.Plan !== l.Plan) await farbe(l.Plan);
+    s.l = l;
+  }
+  await zeigen();
+})().finally(() => { laeuft = null; }); }
+
+app.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, schreibt = d.plan || d.niveau || d.tun; if (schreibt && tippen) return; s.fehler = '';
+  if (schreibt) { tippen = true; b.style.opacity = .5; }
+  try {
+    if (d.klasse) s.klasse = d.klasse;
+    else if (d.schueler) s.schueler = (await sp.alle('KN_Schueler')).find(x => x.id === d.schueler);
+    else if (d.plan) {
+      if ((await sp.alle('KN_Lobby', { SchuelerId: s.schueler.id })).some(x => x.Status !== 'ausgewertet')) { s.fehler = `${s.schueler.Title} ist schon auf einem anderen iPad angemeldet. Bist du das nicht, sag deiner Lehrkraft Bescheid.`; return zeigen(); }
+      const l = await sp.neu('KN_Lobby', { Title: s.schueler.Title, SchuelerId: s.schueler.id, Klasse: s.schueler.Klasse, Plan: d.plan, Status: 'angemeldet' }); merken(l.id); return laden();
+    } else if (d.niveau) { await sp.setzen('KN_Lobby', s.id, { Niveau: d.niveau, Status: 'bereit' }); return laden(); }
+    else if (d.sprache) s.sprache = d.sprache;
+    else if (d.nr) { s.nr = +d.nr; s.abgeben = false; }
+    else if (d.antwort) { s.antworten[s.nr] = +d.antwort; await zeigen(); app.querySelector(`[data-antwort="${d.antwort}"]`)?.focus(); return await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten) }); }
+    else if (d.tun === 'fragen') s.abgeben = true;
+    else if (d.tun === 'weiterrechnen') s.abgeben = false;
+    else if (d.tun === 'abgeben') { await abgeben(); return laden(); }
+    else if (d.tun === 'fertig') { const id = s.id; await vonVorn(); return await sp.weg('KN_Lobby', id); }
+    else if (d.tun === 'zurueck') { if (s.l) { const id = s.id; await vonVorn(); return await sp.weg('KN_Lobby', id); } if (s.schueler) s.schueler = null; else s.klasse = ''; }
+    await zeigen();
+  } catch (e) { if (e.anmelden) return netz(e); s.fehler = e.message; laden().catch(netz); }
+  finally { if (schreibt) { tippen = false; b.style.opacity = ''; } }
+});
+if (sp.demo) sp.abo(laden);
+// Beim Warten zügig, im Test selten nachfragen: Alle iPads teilen sich ein Konto
+async function takt() {
+  try { if (s.id) await laden(); if ($('#netz')) $('#netz').remove(); }
+  catch (e) { netz(e); }
+  const st = s.l?.Status; setTimeout(takt, st === 'freigegeben' ? sp.takt.test : st === 'bereit' ? sp.takt.lobby : sp.takt.kurz);
+}
+function netz(e) {
+  if ($('#netz')) return; const d = document.createElement('div'); d.id = 'netz'; d.className = 'hinweis'; d.setAttribute('role', 'alert');
+  d.innerHTML = `<b>${e.anmelden ? 'Die Anmeldung dieses iPads ist abgelaufen.' : 'Gerade keine Verbindung.'}</b><span>${e.anmelden ? 'Bitte hol deine Lehrkraft.' : 'Lass die Seite offen, es geht gleich weiter.'}</span>`;
+  if (e.anmelden) { const b = document.createElement('button'); b.className = 'knopf'; b.textContent = 'Neu anmelden'; b.onclick = async ev => { ev.stopPropagation(); try { await sp.erneuern(); d.remove(); laden().catch(netz); } catch { } }; d.append(b); }
+  document.body.prepend(d);
+}
+setInterval(uhrStellen, 500); laden().catch(netz); takt();
+</script></body></html>
