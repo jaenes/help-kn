@@ -59,6 +59,18 @@ async function auswertenUndSpeichern(sp, l) {
   await sp.setzen('KN_Lobby', l.id, { Ergebnis: JSON.stringify(r), Code: e.Title, Fragen: null, Status: 'ausgewertet' });
 }
 
+// Die Lehrkraft lässt einen laut App bestandenen Versuch nicht gelten (oder nimmt das zurück). Er zählt weiter, also geht es mit A los.
+// Punktzahl und Antworten bleiben unverändert; die Bemerkung hält fest, dass es nicht die App war.
+export const ABERKANNT = 'Von der Lehrkraft auf „nicht bestanden“ gesetzt';
+export const aberkannt = e => String(e.Bemerkung || '').includes(ABERKANNT);
+export async function aberkennen(sp, id, ja = true) {
+  const e = await sp.eins('KN_Ergebnisse', id);
+  if (!e) throw new Error('Dieses Ergebnis ist nicht mehr da.');
+  if (ja ? !e.Bestanden || !e.Abgabe : !aberkannt(e)) return; // schon erledigt, z. B. an einem anderen Gerät
+  const rest = String(e.Bemerkung || '').split('; ').filter(x => x && x !== ABERKANNT);
+  await sp.setzen('KN_Ergebnisse', id, { Bestanden: !ja, Bemerkung: (ja ? [...rest, ABERKANNT] : rest).join('; ') });
+}
+
 // Vor dem Test: nur aus der Lobby. Im laufenden Test: Versuch bleibt sichtbar, zählt aber nicht.
 export async function entfernen(sp, id) {
   const l = (await sp.alle('KN_Lobby')).find(x => x.id === id);

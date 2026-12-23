@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { erlaubteNiveaus, testZiehen, auswerten, richtigListe, phaseHeute, neuerCode } from '../kern/regeln.js';
-import { verarbeiten, freigeben, entfernen, KULANZ } from '../kern/ablauf.js';
+import { verarbeiten, freigeben, entfernen, aberkennen, aberkannt, KULANZ } from '../kern/ablauf.js';
 import { demoSpeicher } from '../kern/speicher-demo.js';
 import { demoFuellen, demoAufgaben } from '../kern/demo-daten.js';
 const speicherImRam = () => { const m = new Map(); return { get length() { return m.size; }, key: i => [...m.keys()][i], getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
@@ -93,4 +93,17 @@ test('Rechenweg-Wahl steht am Test, ohne Wahl kommt kein neues Feld dazu', async
   const sp = await start(), a = await melden(sp, 'Ben R.', 'Prozentrechnung', 'A'), b = await melden(sp, 'Emma T.', 'Prozentrechnung', 'A');
   await freigeben(sp, a, { stift: true }); await freigeben(sp, b);
   for (const f of [lobby, ergebnis]) { assert.equal((await f(sp, a)).Stift, true); assert.ok(!('Stift' in await f(sp, b))); }
+});
+test('Lehrkraft setzt auf nicht bestanden: weiter mit A, zurücknehmbar, Punktzahl bleibt', async () => {
+  const sp = await start(), id = await melden(sp, 'Ben R.', 'Prozentrechnung', 'B'); await freigeben(sp, id);
+  const t = JSON.parse((await ergebnis(sp, id)).Test).fragen; sp.vor(21 * 6e4);
+  await sp.setzen('KN_Lobby', id, { Antworten: JSON.stringify(t.map(a => a.richtig[0])), Status: 'abgegeben' }); await verarbeiten(sp, 'Demo 1'); await sp.weg('KN_Lobby', id);
+  const vorher = await ergebnis(sp, id); assert.match(vorher.Bemerkung, /Nach Ablauf/);
+  // schon mit C bereit: Die Freigabe prüft neu
+  const zwei = await melden(sp, 'Ben R.', 'Prozentrechnung', 'C'); await aberkennen(sp, vorher.id); await aberkennen(sp, vorher.id);
+  await assert.rejects(freigeben(sp, zwei), /neu wählen/); assert.equal((await lobby(sp, zwei)).ErlaubteNiveaus, 'A'); await sp.weg('KN_Lobby', zwei);
+  const e = await ergebnis(sp, id); assert.ok(aberkannt(e)); assert.equal(e.Prozent, 100); assert.match(e.Bemerkung, /Nach Ablauf.*; Von der Lehrkraft/);
+  await aberkennen(sp, vorher.id, false); const z = await ergebnis(sp, id); assert.equal(z.Bestanden, true); assert.equal(z.Bemerkung, vorher.Bemerkung);
+  const drei = await melden(sp, 'Ben R.', 'Prozentrechnung'); assert.equal((await lobby(sp, drei)).ErlaubteNiveaus, 'C');
+  const ali = (await sp.alle('KN_Ergebnisse')).find(x => x.Title === 'DEM-AAA'); await aberkennen(sp, ali.id, false); assert.equal((await sp.eins('KN_Ergebnisse', ali.id)).Bestanden, false);
 });

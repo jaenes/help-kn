@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spSpeicher } from '../kern/speicher-sp.js';
-import { verarbeiten, freigeben } from '../kern/ablauf.js';
+import { verarbeiten, freigeben, aberkennen, aberkannt } from '../kern/ablauf.js';
 import { LISTEN } from '../kern/listen.js';
 import { demoAufgaben } from '../kern/demo-daten.js';
 import { kurzname, lesbar } from '../kern/ui.js';
@@ -40,6 +40,7 @@ test('ganzer Ablauf über SharePoint-Schnittstelle, Typen passen zu den Listen',
   await sp.setzen('KN_Lobby', id, { Antworten: JSON.stringify(t.fragen.map(f => f.richtig[0])), Status: 'abgegeben' });
   assert.deepEqual(await verarbeiten(sp, s.Klasse), []);
   assert.equal(JSON.parse((await sp.eins('KN_Lobby', id)).Ergebnis).prozent, 100); assert.equal((await sp.alle('KN_Ergebnisse', { SchuelerId: s.id }))[0].Bestanden, true);
+  await aberkennen(sp, e.id); const x = await sp.eins('KN_Ergebnisse', e.id); assert.equal(x.Bestanden, false); assert.ok(aberkannt(x)); assert.equal(x.Prozent, 100);
   await sp.weg('KN_Lobby', id); await sp.weg('KN_Lobby', id); assert.equal(await sp.eins('KN_Lobby', id), null);
   assert.ok(a.log.length < 200);
 });
