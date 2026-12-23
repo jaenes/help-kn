@@ -24,12 +24,15 @@ main{max-width:760px;margin:0 auto;padding:28px 20px 40px;min-height:100vh;displ
 .weiter{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.hinweis{background:var(--flaeche);border-radius:14px;padding:16px 18px;display:grid;gap:12px}
 .code{font:700 52px/1 ui-monospace,Menlo,monospace;letter-spacing:.04em}.urteil{font-size:30px;font-weight:700}.ja{color:var(--gruen)}.nein{color:var(--rot)}
 #fehler{color:var(--rot);font-weight:600}#fehler:empty{display:none}
+main.mitweg{max-width:1240px}.arbeit{display:grid;gap:20px}@media(min-width:1000px){.arbeit{grid-template-columns:minmax(300px,2fr) 3fr;gap:28px;align-items:start}}.aufgabe{display:grid;gap:20px}
 @media(max-width:480px){.niveaus button{min-height:96px;font-size:28px;padding:12px}.code{font-size:42px}main{padding:16px 14px 28px}}
 </style></head><body><main id="app"></main>
 <script src="katex/katex.min.js"></script><script src="msal/msal-browser.min.js"></script>
 <script type="module">
 import { speicherOeffnen } from './kern/start.js';
-import { json } from './kern/ablauf.js';
+import { json, verarbeiten, freigeben } from './kern/ablauf.js';
+import { Schreibflaeche } from './kern/zeichnen.js';
+import { demoFuellen } from './kern/demo-daten.js';
 import { esc, formel, uhr, lesbar } from './kern/ui.js';
 const $ = s => document.querySelector(s), app = $('#app'), param = new URLSearchParams(location.search);
 const MERK = 'kn-geraet:' + (param.get('geraet') || '1');
@@ -37,6 +40,28 @@ const sp = await speicherOeffnen(app, { ipad: true });
 // Was sich dieses iPad merkt: nur die Nummer des laufenden Eintrags
 const s = { klasse: param.get('klasse') || '', schueler: null, id: localStorage.getItem(MERK), l: null, nr: 0, sprache: 'de', antworten: [], abgeben: false, fehler: '', gesendet: false };
 let gezeigt = '';
+// Rechenweg auf dem iPad: bisher nur in der Demo
+const SOLO = sp.demo && param.has('solo');
+if (SOLO && !(await sp.alle('KN_Config')).length) await demoFuellen(sp);
+let wege = {}, wegOffen = new Set(), wegUhr = 0;
+const flaeche = sp.demo ? new Schreibflaeche(() => { wege[s.nr] = { ...wege[s.nr], d: flaeche.blatt.daten() }; wegOffen.add(s.nr); clearTimeout(wegUhr); wegUhr = setTimeout(() => wegSichern().catch(netz), 600); }) : null;
+let wegReihe = Promise.resolve();
+function wegSichern() {
+  clearTimeout(wegUhr); const id = s.id;
+  return wegReihe = wegReihe.catch(() => {}).then(async () => {
+    for (const nr of [...wegOffen]) {
+      wegOffen.delete(nr); const w = wege[nr], f = { Striche: JSON.stringify(w.d) };
+      try { if (w.id) await sp.setzen('KN_Rechenwege', w.id, f); else w.id = (await sp.neu('KN_Rechenwege', { Title: `${id}-${nr + 1}`, LobbyId: id, Nr: nr, ...f })).id; }
+      catch (e) { wegOffen.add(nr); throw e; }
+    }
+  });
+}
+async function wegeLaden() { wege = {}; wegOffen.clear(); if (flaeche) for (const w of await sp.alle('KN_Rechenwege', { LobbyId: s.id })) wege[w.Nr] = { id: w.id, d: json(w.Striche, null) }; }
+let blattNr = null;
+function flaecheZeigen() {
+  const platz = $('#schreib'); app.classList.toggle('mitweg', !!platz); if (!platz) { blattNr = null; return; }
+  platz.append(flaeche.el); const k = s.id + ':' + s.nr; if (blattNr !== k) { blattNr = k; flaeche.laden(wege[s.nr]?.d); } else flaeche.messen();
+}
 const merken = id => { s.id = id; id ? localStorage.setItem(MERK, id) : localStorage.removeItem(MERK); };
 function vonVorn(meldung = '') { merken(null); Object.assign(s, { klasse: param.get('klasse') || '', schueler: null, l: null, nr: 0, sprache: 'de', antworten: [], abgeben: false, fehler: meldung, gesendet: false }); return zeigen(); }
 const fehlerZeile = () => `<p id="fehler" role="alert">${esc(s.fehler)}</p>`;
@@ -44,8 +69,8 @@ const pfad = (text, zurueck) => `<div class="pfad"><span class="leise">${esc(tex
 const farbe = async plan => { const c = (await sp.alle('KN_Config')).find(x => x.Plan === plan); app.style.setProperty('--plan', lesbar(c?.Farbe)); };
 
 async function zeigen() {
-  const h = (sp.sieht('KN_Aufgaben') && !sp.demo ? '<p class="hinweis"><b>Testbetrieb: Hier ist eine Lehrkraft angemeldet.</b> Für Schülerinnen und Schüler bitte das Konto der Prüfungs-iPads verwenden.</p>' : '') + await seite(); if (h === gezeigt) return;
-  gezeigt = h; app.innerHTML = h; uhrStellen();
+  const h = (sp.sieht('KN_Aufgaben') && !sp.demo ? '<p class="hinweis"><b>Testbetrieb: Hier ist eine Lehrkraft angemeldet.</b> Für Schülerinnen und Schüler bitte das Konto der Prüfungs-iPads verwenden.</p>' : SOLO && s.l?.Status !== 'freigegeben' ? '<p class="hinweis"><b>Einzelprobe mit erfundenen Aufgaben.</b> Die Freigabe kommt von allein. <a href="lehrer.html?demo">So sieht es die Lehrkraft</a></p>' : '') + await seite(); if (h === gezeigt) return;
+  gezeigt = h; app.innerHTML = h; flaecheZeigen(); uhrStellen();
 }
 async function seite() {
   if (!s.l) {
@@ -74,14 +99,14 @@ function testSeite(l) {
   return `<header class="kopf"><div><b>${esc(l.Plan)} ${esc(l.Niveau)}</b><span class="leise">${esc(l.Title)}</span></div><span class="zeit zahl" data-ende="${esc(l.Ende)}" role="timer"></span>
 <div class="sprache" role="group" aria-label="Sprache der Aufgaben"><button data-sprache="de" aria-pressed="${!ru}">DE</button><button data-sprache="ru" aria-pressed="${ru}">RU</button></div></header>
 <nav class="nummern" aria-label="Aufgaben">${fragen.map((_, i) => `<button data-nr="${i}" class="${s.antworten[i] == null ? '' : 'da'}" ${i === s.nr ? 'aria-current="step"' : ''} aria-label="Aufgabe ${i + 1}${s.antworten[i] == null ? '' : ', beantwortet'}">${i + 1}</button>`).join('')}</nav>
-<p class="frage" ${ru && f.frageRU ? 'lang="ru"' : ''}>${formel(ru && f.frageRU || f.frage)}</p>
-<div class="optionen" role="radiogroup" aria-label="Antworten">${f.optionen.map((o, i) => `<button role="radio" data-antwort="${i}" aria-checked="${s.antworten[s.nr] === i}"><i></i><span>${formel(ru && f.optionenRU?.[i] || o)}</span></button>`).join('')}</div>
+${flaeche ? '<div class="arbeit"><div class="aufgabe">' : ''}<p class="frage" ${ru && f.frageRU ? 'lang="ru"' : ''}>${formel(ru && f.frageRU || f.frage)}</p>
+<div class="optionen" role="radiogroup" aria-label="Antworten">${f.optionen.map((o, i) => `<button role="radio" data-antwort="${i}" aria-checked="${s.antworten[s.nr] === i}"><i></i><span>${formel(ru && f.optionenRU?.[i] || o)}</span></button>`).join('')}</div>${flaeche ? '</div><div id="schreib"></div></div>' : ''}
 ${s.abgeben ? `<div class="hinweis" role="alert"><b>${offen ? `${offen === 1 ? 'Eine Aufgabe ist' : `${offen} Aufgaben sind`} noch offen.` : 'Alle Aufgaben sind beantwortet.'}</b><span>Nach der Abgabe kannst du nichts mehr ändern.</span><div class="weiter"><button class="knopf zwei" data-tun="weiterrechnen">Weiterrechnen</button><button class="knopf" data-tun="abgeben">Jetzt abgeben</button></div></div>`
   : `<div class="weiter"><button class="knopf zwei" data-nr="${s.nr - 1}" ${s.nr ? '' : 'disabled'}>Zurück</button><button class="knopf ${letzte ? 'zwei' : ''}" ${letzte ? 'hidden' : ''} data-nr="${s.nr + 1}">Weiter</button><button class="knopf ${letzte ? '' : 'zwei'}" data-tun="fragen">Abgeben</button></div>`}${fehlerZeile()}`;
 }
 async function abgeben() {
   if (s.gesendet) return; s.gesendet = true;
-  try { await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten), Status: 'abgegeben' }); }
+  try { if (flaeche) { flaeche.fertig(); await wegSichern(); } await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten), Status: 'abgegeben' }); }
   catch (e) { s.gesendet = false; throw e; }
 }
 function uhrStellen() {
@@ -94,7 +119,7 @@ function laden() { return laeuft ??= (async () => {
   if (s.id) {
     const l = await sp.eins('KN_Lobby', s.id);
     if (!l) return vonVorn(s.l ? 'Dein Eintrag wurde beendet. Melde dich neu an oder frag deine Lehrkraft.' : '');
-    if (l.Status === 'freigegeben' && s.l?.Status !== 'freigegeben') { s.antworten = json(l.Antworten, []); s.nr = 0; s.sprache = 'de'; s.abgeben = false; }
+    if (l.Status === 'freigegeben' && s.l?.Status !== 'freigegeben') { s.antworten = json(l.Antworten, []); s.nr = 0; s.sprache = 'de'; s.abgeben = false; await wegeLaden(); }
     if (s.l?.Plan !== l.Plan) await farbe(l.Plan);
     s.l = l;
   }
@@ -102,6 +127,7 @@ function laden() { return laeuft ??= (async () => {
 })().finally(() => { laeuft = null; }); }
 
 app.addEventListener('click', async ev => {
+  if (flaeche?.schreibt) return; // Handballen beim Schreiben löst keine Knöpfe aus
   const b = ev.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, schreibt = d.plan || d.niveau || d.tun; if (schreibt && tippen) return; s.fehler = '';
   if (schreibt) { tippen = true; b.style.opacity = .5; }
   try {
@@ -112,7 +138,7 @@ app.addEventListener('click', async ev => {
       const l = await sp.neu('KN_Lobby', { Title: s.schueler.Title, SchuelerId: s.schueler.id, Klasse: s.schueler.Klasse, Plan: d.plan, Status: 'angemeldet' }); merken(l.id); return laden();
     } else if (d.niveau) { await sp.setzen('KN_Lobby', s.id, { Niveau: d.niveau, Status: 'bereit' }); return laden(); }
     else if (d.sprache) s.sprache = d.sprache;
-    else if (d.nr) { s.nr = +d.nr; s.abgeben = false; }
+    else if (d.nr) { if (flaeche) wegSichern().catch(netz); s.nr = +d.nr; s.abgeben = false; }
     else if (d.antwort) { s.antworten[s.nr] = +d.antwort; await zeigen(); app.querySelector(`[data-antwort="${d.antwort}"]`)?.focus(); return await sp.setzen('KN_Lobby', s.id, { Antworten: JSON.stringify(s.antworten) }); }
     else if (d.tun === 'fragen') s.abgeben = true;
     else if (d.tun === 'weiterrechnen') s.abgeben = false;
@@ -136,5 +162,10 @@ function netz(e) {
   if (e.anmelden) { const b = document.createElement('button'); b.className = 'knopf'; b.textContent = 'Neu anmelden'; b.onclick = async ev => { ev.stopPropagation(); try { await sp.erneuern(); d.remove(); laden().catch(netz); } catch { } }; d.append(b); }
   document.body.prepend(d);
 }
+if (SOLO) setInterval(async () => {
+  if (!s.l) return; await verarbeiten(sp, s.l.Klasse).catch(() => {});
+  if (s.l?.Status === 'bereit') await freigeben(sp, s.id).catch(e => { s.fehler = e.message; });
+}, 1500);
+if (flaeche) addEventListener('pagehide', () => { wegSichern().catch(() => {}); });
 setInterval(uhrStellen, 500); laden().catch(netz); takt();
 </script></body></html>

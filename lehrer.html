@@ -15,6 +15,8 @@ td .knopf{padding:6px 12px;min-height:40px}.leer{background:var(--flaeche);borde
 .balken{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}.balken i{display:block;height:100%;background:var(--plan)}
 .ja{color:var(--gruen);font-weight:650}.nein{color:var(--rot);font-weight:650}.aus td:not(:last-child){color:var(--leise);text-decoration:line-through}.aus td.frei{text-decoration:none}
 #meldung{color:var(--rot);font-weight:600;white-space:pre-line}#meldung:empty{display:none}#namen input,#namen textarea{width:100%;font:inherit;padding:10px;margin-top:4px;border:1.5px solid var(--linie);border-radius:10px}
+dialog.weit{width:min(1100px,calc(100vw - 24px))}dialog.weit .auf{grid-template-columns:1fr 1fr;gap:8px 24px;align-items:start}.auf>div.links{display:grid;gap:8px}@media(max-width:760px){dialog.weit .auf{grid-template-columns:1fr}}
+svg.weg{display:block;width:100%;border:1.5px solid #b9c3da;border-radius:10px;background:#fff}.pruef{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.pruef .knopf{padding:7px 13px;min-height:44px}.pruef .an-ja{background:var(--gruen);color:#fff;box-shadow:none}.pruef .an-nein{background:var(--rot);color:#fff;box-shadow:none}.stand{background:var(--bg);border-radius:12px;padding:12px 16px;margin-bottom:14px}
 dialog{border:0;border-radius:18px;padding:24px;width:min(720px,calc(100vw - 24px));max-height:88vh}dialog::backdrop{background:rgba(31,29,38,.5)}.auf{padding:14px 0;border-top:1px solid var(--linie);display:grid;gap:6px}
 .auf ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}.auf li{border:1.5px solid var(--linie);border-radius:10px;padding:5px 10px}.auf li.r{border-color:var(--gruen)}.auf li.f{border-color:var(--rot)}.auf li small{display:block}
 @media(max-width:600px){main{padding:16px}header{padding:10px 16px}}
@@ -26,6 +28,8 @@ dialog{border:0;border-radius:18px;padding:24px;width:min(720px,calc(100vw - 24p
 import { speicherOeffnen } from './kern/start.js';
 import { verarbeiten, freigeben, entfernen, json } from './kern/ablauf.js';
 import { phaseHeute } from './kern/regeln.js';
+import { alsSvg } from './kern/zeichnen.js';
+import { grenzeAnteil } from './kern/regeln.js';
 import { esc, formel, uhr, lesbar, kurzname } from './kern/ui.js';
 const $ = s => document.querySelector(s);
 document.querySelector('header').hidden = true;
@@ -53,9 +57,15 @@ async function ergebnisSeite() {
   return `<div class="zeilen"><table><tr><th>Name</th><th>Code</th><th>Test</th><th>Richtig</th><th>Laut App</th><th>Abgabe</th><th></th></tr>${v.map(e => `<tr class="${e.Gewertet === false ? 'aus' : ''}"><td>${esc(e.Anzeigename)}</td><td class="zahl">${esc(e.Title)}</td><td>${esc(e.Plan)} ${esc(e.Niveau)}</td><td class="zahl">${e.AnzahlRichtig ?? '–'} von ${e.AnzahlGesamt}</td><td>${e.AnzahlRichtig == null ? 'abgebrochen' : urteil(e.Bestanden)}</td><td class="zahl">${new Date(e.Abgabe).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td class="frei">${e.Test ? `<button class="knopf zwei" data-detail="${esc(e.id)}">Ansehen</button> ` : ''}${e.AnzahlRichtig == null ? '' : `<button class="knopf zwei" data-gewertet="${esc(e.id)}">${e.Gewertet === false ? 'Wieder werten' : 'Nicht werten'}</button>`}</td></tr>`).join('')}</table></div><p class="leise">„Nicht werten“ zählt nicht für die Freischaltung. Der Versuch bleibt gespeichert.</p>`;
 }
 async function detail(id) {
-  const e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === id), t = json(e.Test, { fragen: [] }), a = json(e.Antworten, []);
-  $('#detail').innerHTML = `<div class="titel"><div><h2>${esc(e.Anzeigename)}, ${esc(e.Plan)} ${esc(e.Niveau)}</h2><span class="leise">Code ${esc(e.Title)}${e.Bemerkung ? ', ' + esc(e.Bemerkung) : ''}</span></div><button class="knopf zwei" data-zu>Schließen</button></div>${t.fragen.map((f, i) => `<div class="auf"><div><b>${i + 1}.</b> ${formel(f.frage)}</div><ul>${f.optionen.map((o, j) => `<li class="${f.richtig.includes(j) ? 'r' : a[i] === j ? 'f' : ''}">${formel(o)}${a[i] === j ? `<small class="${f.richtig.includes(j) ? 'ja' : 'nein'}">gewählt</small>` : ''}</li>`).join('')}</ul>${a[i] == null ? '<span class="nein">nicht beantwortet</span>' : ''}<div class="leise">Lösungsweg: ${formel(f.loesung)}</div></div>`).join('')}`;
-  $('#detail').showModal();
+  const e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === id), t = json(e.Test, { fragen: [] }), a = json(e.Antworten, []), n = json(e.Nachvollziehbar, {});
+  // Rechenwege vom iPad: bisher nur in der Demo
+  const wege = sp.demo && e.LobbyId ? Object.fromEntries((await sp.alle('KN_Rechenwege', { LobbyId: e.LobbyId })).map(w => [w.Nr, alsSvg(json(w.Striche, null))])) : null;
+  const richtig = t.fragen.map((f, i) => f.richtig.includes(a[i])), ja = richtig.filter((r, i) => r && n[i] === true).length, offen = richtig.filter((r, i) => r && n[i] == null).length;
+  const stand = !wege ? '' : `<p class="stand"><b>Richtig und nachvollziehbar: ${ja} von ${t.fragen.length}.</b> ${offen ? `${offen} richtige ${offen === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} noch nicht geprüft.` : ja / t.fragen.length >= grenzeAnteil(t.grenze) - 1e-9 ? '<span class="ja">Damit bestanden.</span>' : '<span class="nein">Damit nicht bestanden.</span>'}</p>`;
+  const pruef = i => `<div class="pruef"><button class="knopf zwei ${n[i] === true ? 'an-ja' : ''}" aria-pressed="${n[i] === true}" data-weg-ok="${i}" data-id="${esc(id)}">Nachvollziehbar</button><button class="knopf zwei ${n[i] === false ? 'an-nein' : ''}" aria-pressed="${n[i] === false}" data-weg-nein="${i}" data-id="${esc(id)}">Nicht nachvollziehbar</button></div>`;
+  const D = $('#detail'), y = D.scrollTop; D.classList.toggle('weit', !!wege);
+  D.innerHTML = `<div class="titel"><div><h2>${esc(e.Anzeigename)}, ${esc(e.Plan)} ${esc(e.Niveau)}</h2><span class="leise">Code ${esc(e.Title)}${e.Bemerkung ? ', ' + esc(e.Bemerkung) : ''}</span></div><button class="knopf zwei" data-zu>Schließen</button></div>${stand}${t.fragen.map((f, i) => `<div class="auf"><div class="links"><div><b>${i + 1}.</b> ${formel(f.frage)}</div><ul>${f.optionen.map((o, j) => `<li class="${f.richtig.includes(j) ? 'r' : a[i] === j ? 'f' : ''}">${formel(o)}${a[i] === j ? `<small class="${f.richtig.includes(j) ? 'ja' : 'nein'}">gewählt</small>` : ''}</li>`).join('')}</ul>${a[i] == null ? '<span class="nein">nicht beantwortet</span>' : ''}<div class="leise">Lösungsweg: ${formel(f.loesung)}</div></div>${wege ? `<div>${wege[i] || '<p class="leise">Kein Rechenweg auf dem iPad.</p>'}${richtig[i] ? pruef(i) : ''}</div>` : ''}</div>`).join('')}`;
+  if (!D.open) D.showModal(); D.scrollTop = y;
 }
 async function klassenSeite() {
   const v = (await sp.alle('KN_Schueler')).filter(x => x.Klasse === s.klasse).sort((a, b) => a.Title.localeCompare(b.Title, 'de'));
@@ -110,6 +120,11 @@ document.addEventListener('click', async ev => {
     else if (d.gewertet) { const e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === d.gewertet); await sp.setzen('KN_Ergebnisse', e.id, { Gewertet: e.Gewertet === false }); }
     else if (d.aktiv) { const x = (await sp.alle('KN_Schueler')).find(y => y.id === d.aktiv); await sp.setzen('KN_Schueler', x.id, { Aktiv: x.Aktiv === false }); }
     else if (d.detail) await detail(d.detail);
+    else if (d.wegOk || d.wegNein) {
+      const i = d.wegOk ?? d.wegNein, w = d.wegOk != null, e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === d.id), n = json(e.Nachvollziehbar, {});
+      if (n[i] === w) delete n[i]; else n[i] = w;
+      await sp.setzen('KN_Ergebnisse', e.id, { Nachvollziehbar: JSON.stringify(n) }); await detail(d.id);
+    }
     else if ('zu' in d) $('#detail').close();
     else if ('neu' in d) { await sp.erneuern(); $('#meldung').textContent = ''; }
   } catch (e) { s.meldung = e.message; }

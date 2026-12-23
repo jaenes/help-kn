@@ -9,3 +9,9 @@ h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.2;text-wrap:balance}h2{font-
 .knopf.gefahr{background:var(--rot);color:#fff;box-shadow:none}.knopf:disabled{opacity:.4;cursor:default}
 .leise{color:var(--leise)}.zahl{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
 .anmelden{max-width:460px;margin:12vh auto;display:grid;gap:16px;justify-items:start}.anmelden label{display:grid;gap:6px;width:100%}.anmelden input{width:100%;padding:11px;border:1.5px solid var(--linie);border-radius:10px}.anmelden .nein{color:var(--rot);font-weight:600}.anmelden .nein:empty{display:none}
+.schreiben{display:grid;gap:10px;align-content:start;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.schreiben .leiste{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.schreiben .leiste b{margin-right:auto}
+.schreiben button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 13px;border:1.5px solid var(--linie);border-radius:10px;background:var(--flaeche);font-size:16px;font-weight:600}
+.schreiben [aria-pressed=true]{background:var(--text);border-color:var(--text);color:#fff}.schreiben [data-sicher]{background:var(--rot);border-color:var(--rot);color:#fff}
+.papier{border:1.5px solid #b9c3da;border-radius:10px;overflow:hidden;background:#fff}
+.papier canvas{display:block;width:100%;cursor:crosshair;background-image:linear-gradient(to right,#dbe3f2 1px,transparent 1px),linear-gradient(to bottom,#dbe3f2 1px,transparent 1px)}.schreiben .mehr{justify-content:center}
