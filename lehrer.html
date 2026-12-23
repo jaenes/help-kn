@@ -17,6 +17,8 @@ td .knopf{padding:6px 12px;min-height:40px}.leer{background:var(--flaeche);borde
 #meldung{color:var(--rot);font-weight:600;white-space:pre-line}#meldung:empty{display:none}#namen input,#namen textarea{width:100%;font:inherit;padding:10px;margin-top:4px;border:1.5px solid var(--linie);border-radius:10px}
 dialog.weit{width:min(1100px,calc(100vw - 24px))}dialog.weit .auf{grid-template-columns:1fr 1fr;gap:8px 24px;align-items:start}.auf>div.links{display:grid;gap:8px}@media(max-width:760px){dialog.weit .auf{grid-template-columns:1fr}}
 svg.weg{display:block;width:100%;border:1.5px solid #b9c3da;border-radius:10px;background:#fff}.pruef{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.pruef .knopf{padding:7px 13px;min-height:44px}.pruef .an-ja{background:var(--gruen);color:#fff;box-shadow:none}.pruef .an-nein{background:var(--rot);color:#fff;box-shadow:none}.stand{background:var(--bg);border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.stand summary{cursor:pointer;min-height:32px}.stand ol{margin:10px 0 0;padding-left:22px;display:grid;gap:14px}.stand textarea{display:block;width:100%;font:14px/1.4 ui-monospace,monospace;padding:10px;margin:6px 0 8px;border:1.5px solid var(--linie);border-radius:10px}#claudeMeldung:empty{display:none}
+.rat{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--bg);border:1.5px dashed var(--linie)}.rat.plausibel{border-color:var(--gruen)}.rat.unplausibel{border-color:var(--rot)}
 dialog{border:0;border-radius:18px;padding:24px;width:min(720px,calc(100vw - 24px));max-height:88vh}dialog::backdrop{background:rgba(31,29,38,.5)}.auf{padding:14px 0;border-top:1px solid var(--linie);display:grid;gap:6px}
 .auf ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}.auf li{border:1.5px solid var(--linie);border-radius:10px;padding:5px 10px}.auf li.r{border-color:var(--gruen)}.auf li.f{border-color:var(--rot)}.auf li small{display:block}
 @media(max-width:600px){main{padding:16px}header{padding:10px 16px}}
@@ -27,9 +29,9 @@ dialog{border:0;border-radius:18px;padding:24px;width:min(720px,calc(100vw - 24p
 <script type="module">
 import { speicherOeffnen } from './kern/start.js';
 import { verarbeiten, freigeben, entfernen, json } from './kern/ablauf.js';
-import { phaseHeute } from './kern/regeln.js';
+import { phaseHeute, grenzeAnteil, neuerCode } from './kern/regeln.js';
 import { alsSvg } from './kern/zeichnen.js';
-import { grenzeAnteil } from './kern/regeln.js';
+import { auftrag, antwortLesen, pdf, URTEILE } from './kern/vorpruefung.js';
 import { esc, formel, uhr, lesbar, kurzname } from './kern/ui.js';
 const $ = s => document.querySelector(s);
 document.querySelector('header').hidden = true;
@@ -56,15 +58,50 @@ async function ergebnisSeite() {
   if (!v.length) return '<p class="leer">In dieser Klasse gibt es noch keine Ergebnisse.</p>';
   return `<div class="zeilen"><table><tr><th>Name</th><th>Code</th><th>Test</th><th>Richtig</th><th>Laut App</th><th>Abgabe</th><th></th></tr>${v.map(e => `<tr class="${e.Gewertet === false ? 'aus' : ''}"><td>${esc(e.Anzeigename)}</td><td class="zahl">${esc(e.Title)}</td><td>${esc(e.Plan)} ${esc(e.Niveau)}</td><td class="zahl">${e.AnzahlRichtig ?? '–'} von ${e.AnzahlGesamt}</td><td>${e.AnzahlRichtig == null ? 'abgebrochen' : urteil(e.Bestanden)}</td><td class="zahl">${new Date(e.Abgabe).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td class="frei">${e.Test ? `<button class="knopf zwei" data-detail="${esc(e.id)}">Ansehen</button> ` : ''}${e.AnzahlRichtig == null ? '' : `<button class="knopf zwei" data-gewertet="${esc(e.id)}">${e.Gewertet === false ? 'Wieder werten' : 'Nicht werten'}</button>`}</td></tr>`).join('')}</table></div><p class="leise">„Nicht werten“ zählt nicht für die Freischaltung. Der Versuch bleibt gespeichert.</p>`;
 }
+// Vorprüfung mit Claude: bisher nur in der Demo
+let vor = null; // { id, nr, aufgaben, meldung, fehler } des geöffneten Ergebnisses
+function vorFeld() {
+  if (!vor.aufgaben.length) return '<p class="stand">Vorprüfen mit Claude geht nur bei richtigen Antworten mit Rechenweg. Hier gibt es keine.</p>';
+  return `<details class="stand" ${vor.offen ? 'open' : ''}><summary><b>Mit Claude vorprüfen</b> <span class="leise">(${vor.aufgaben.length} ${vor.aufgaben.length === 1 ? 'Rechenweg' : 'Rechenwege'})</span></summary>
+<ol><li><button class="knopf" data-claude="pdf">PDF speichern und Auftrag kopieren</button><br><span class="leise">Ohne Name und Klasse, nur mit der Nummer ${esc(vor.nr)}. Prüfe trotzdem, ob ein Name im Rechenweg steht.</span></li>
+<li>PDF in Claude ziehen, Auftrag einfügen, abschicken. <button class="knopf zwei" data-claude="kopie">Auftrag nochmal kopieren</button></li>
+<li><label for="claudeAntwort">Antwort von Claude hier einfügen:</label><textarea id="claudeAntwort" rows="4" spellcheck="false"></textarea><button class="knopf" data-claude="lesen">Vorschläge übernehmen</button></li></ol>
+<p id="claudeMeldung" role="status" class="${vor.fehler ? 'nein' : 'ja'}">${esc(vor.meldung)}</p></details>`;
+}
+function vorMeldung(t, fehler = false) { vor.meldung = t; vor.fehler = fehler; const m = $('#claudeMeldung'); if (m) { m.textContent = t; m.className = fehler ? 'nein' : 'ja'; } }
+async function claude(tun) {
+  const v = vor, nummern = v.aufgaben.map(a => a.nr);
+  if (tun === 'lesen') {
+    const feld = $('#claudeAntwort'); let r; try { r = antwortLesen(feld.value, v.nr, nummern); } catch (e) { vorMeldung(e.message, true); return; }
+    await sp.setzen('KN_Ergebnisse', v.id, { Vorschlag: JSON.stringify(r.vorschlag) }); feld.value = '';
+    vorMeldung(`Vorschläge übernommen. ${r.fehlt.length ? `Ohne gültiges Urteil: Aufgabe ${r.fehlt.join(', ')}. ` : ''}Entscheide jetzt selbst bei jeder Aufgabe.`); if (vor === v) await detail(v.id); return;
+  }
+  // Zuerst kopieren: Safari erlaubt das nur direkt beim Klick
+  const kopie = Promise.resolve().then(() => navigator.clipboard.writeText(auftrag(v.nr, nummern))).then(() => true, () => false);
+  if (tun === 'pdf') {
+    const u = URL.createObjectURL(new Blob([pdf(v.nr, v.aufgaben)], { type: 'application/pdf' })), l = document.createElement('a');
+    l.href = u; l.download = `rechenwege-${v.nr}.pdf`; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    await sp.setzen('KN_Ergebnisse', v.id, { PruefNr: v.nr });
+  }
+  const ok = await kopie; if (vor !== v) return;
+  vorMeldung(ok ? tun === 'pdf' ? 'PDF gespeichert, Auftrag kopiert.' : 'Auftrag kopiert.' : 'Der Auftrag ließ sich nicht kopieren. Er steht jetzt markiert im Antwortfeld: von dort selbst kopieren.', !ok);
+  if (!ok) { const f = $('#claudeAntwort'); f.value = auftrag(v.nr, nummern); f.select(); }
+}
 async function detail(id) {
   const e = (await sp.alle('KN_Ergebnisse')).find(x => x.id === id), t = json(e.Test, { fragen: [] }), a = json(e.Antworten, []), n = json(e.Nachvollziehbar, {});
   // Rechenwege vom iPad: bisher nur in der Demo
-  const wege = sp.demo && e.LobbyId ? Object.fromEntries((await sp.alle('KN_Rechenwege', { LobbyId: e.LobbyId })).map(w => [w.Nr, alsSvg(json(w.Striche, null))])) : null;
+  const striche = sp.demo && e.LobbyId ? Object.fromEntries((await sp.alle('KN_Rechenwege', { LobbyId: e.LobbyId })).map(w => [w.Nr, json(w.Striche, null)])) : null;
+  const wege = striche && Object.fromEntries(Object.entries(striche).map(([k, d]) => [k, alsSvg(d)])), vorschlag = json(e.Vorschlag, {});
   const richtig = t.fragen.map((f, i) => f.richtig.includes(a[i])), ja = richtig.filter((r, i) => r && n[i] === true).length, offen = richtig.filter((r, i) => r && n[i] == null).length;
   const stand = !wege ? '' : `<p class="stand"><b>Richtig und nachvollziehbar: ${ja} von ${t.fragen.length}.</b> ${offen ? `${offen} richtige ${offen === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} noch nicht geprüft.` : ja / t.fragen.length >= grenzeAnteil(t.grenze) - 1e-9 ? '<span class="ja">Damit bestanden.</span>' : '<span class="nein">Damit nicht bestanden.</span>'}</p>`;
   const pruef = i => `<div class="pruef"><button class="knopf zwei ${n[i] === true ? 'an-ja' : ''}" aria-pressed="${n[i] === true}" data-weg-ok="${i}" data-id="${esc(id)}">Nachvollziehbar</button><button class="knopf zwei ${n[i] === false ? 'an-nein' : ''}" aria-pressed="${n[i] === false}" data-weg-nein="${i}" data-id="${esc(id)}">Nicht nachvollziehbar</button></div>`;
-  const D = $('#detail'), y = D.scrollTop; D.classList.toggle('weit', !!wege);
-  D.innerHTML = `<div class="titel"><div><h2>${esc(e.Anzeigename)}, ${esc(e.Plan)} ${esc(e.Niveau)}</h2><span class="leise">Code ${esc(e.Title)}${e.Bemerkung ? ', ' + esc(e.Bemerkung) : ''}</span></div><button class="knopf zwei" data-zu>Schließen</button></div>${stand}${t.fragen.map((f, i) => `<div class="auf"><div class="links"><div><b>${i + 1}.</b> ${formel(f.frage)}</div><ul>${f.optionen.map((o, j) => `<li class="${f.richtig.includes(j) ? 'r' : a[i] === j ? 'f' : ''}">${formel(o)}${a[i] === j ? `<small class="${f.richtig.includes(j) ? 'ja' : 'nein'}">gewählt</small>` : ''}</li>`).join('')}</ul>${a[i] == null ? '<span class="nein">nicht beantwortet</span>' : ''}<div class="leise">Lösungsweg: ${formel(f.loesung)}</div></div>${wege ? `<div>${wege[i] || '<p class="leise">Kein Rechenweg auf dem iPad.</p>'}${richtig[i] ? pruef(i) : ''}</div>` : ''}</div>`).join('')}`;
+  const rat = i => vorschlag[i] && Object.hasOwn(URTEILE, vorschlag[i].urteil) ? `<p class="rat ${vorschlag[i].urteil}"><b>Vorschlag von Claude: ${URTEILE[vorschlag[i].urteil]}.</b> ${esc(vorschlag[i].grund)}</p>` : '';
+  const gleich = vor?.id === id && $('#detail').open, text = gleich ? $('#claudeAntwort')?.value || '' : '';
+  vor = wege ? { id, nr: e.PruefNr || (gleich ? vor.nr : neuerCode().replace('-', '')), offen: gleich && !!$('#detail details')?.open, meldung: gleich ? vor.meldung : '', fehler: gleich && vor.fehler,
+    aufgaben: t.fragen.flatMap((f, i) => richtig[i] && wege[i] ? [{ nr: i + 1, frage: f.frage, antwort: f.optionen[a[i]], loesung: f.loesung, striche: striche[i] }] : []) } : null;
+  const D = $('#detail'), y = gleich ? D.scrollTop : 0; D.classList.toggle('weit', !!wege);
+  D.innerHTML = `<div class="titel"><div><h2>${esc(e.Anzeigename)}, ${esc(e.Plan)} ${esc(e.Niveau)}</h2><span class="leise">Code ${esc(e.Title)}${e.Bemerkung ? ', ' + esc(e.Bemerkung) : ''}</span></div><button class="knopf zwei" data-zu>Schließen</button></div>${stand}${vor ? vorFeld() : ''}${t.fragen.map((f, i) => `<div class="auf"><div class="links"><div><b>${i + 1}.</b> ${formel(f.frage)}</div><ul>${f.optionen.map((o, j) => `<li class="${f.richtig.includes(j) ? 'r' : a[i] === j ? 'f' : ''}">${formel(o)}${a[i] === j ? `<small class="${f.richtig.includes(j) ? 'ja' : 'nein'}">gewählt</small>` : ''}</li>`).join('')}</ul>${a[i] == null ? '<span class="nein">nicht beantwortet</span>' : ''}<div class="leise">Lösungsweg: ${formel(f.loesung)}</div></div>${wege ? `<div>${wege[i] || '<p class="leise">Kein Rechenweg auf dem iPad.</p>'}${richtig[i] ? rat(i) + pruef(i) : ''}</div>` : ''}</div>`).join('')}`;
+  if (text) $('#claudeAntwort').value = text;
   if (!D.open) D.showModal(); D.scrollTop = y;
 }
 async function klassenSeite() {
@@ -125,6 +162,7 @@ document.addEventListener('click', async ev => {
       if (n[i] === w) delete n[i]; else n[i] = w;
       await sp.setzen('KN_Ergebnisse', e.id, { Nachvollziehbar: JSON.stringify(n) }); await detail(d.id);
     }
+    else if (d.claude) { try { await claude(d.claude); } catch (e) { vorMeldung(e.message, true); } }
     else if ('zu' in d) $('#detail').close();
     else if ('neu' in d) { await sp.erneuern(); $('#meldung').textContent = ''; }
   } catch (e) { s.meldung = e.message; }
