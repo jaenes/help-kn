@@ -7,7 +7,7 @@ export const DEMO = new URLSearchParams(location.search).has('demo');
 
 export async function speicherOeffnen(ziel, { ipad = false } = {}) {
   if (DEMO) return demoSpeicher();
-  let cfg = null; try { cfg = JSON.parse(localStorage.getItem('help-m365') || 'null'); } catch { }
+  let cfg = null; try { cfg = JSON.parse(localStorage.getItem('help-m365') || localStorage.getItem('beta:help-m365') || 'null'); } catch { }
   let a = null, fehler = '';
   for (;;) {
     try {

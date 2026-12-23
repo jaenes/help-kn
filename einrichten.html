@@ -26,7 +26,7 @@ const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"
 const melde = (t, art = '') => { $('meldung').textContent = t; $('meldung').className = art; };
 let cfg = null, a = null;
 // HeLP Desk läuft auf derselben Adresse: ein dort eingetragener Schlüssel gilt auch hier
-try { cfg = JSON.parse(localStorage.getItem('help-m365') || 'null'); } catch { }
+try { cfg = JSON.parse(localStorage.getItem('help-m365') || localStorage.getItem('beta:help-m365') || 'null'); } catch { }
 $('schluesselFeld').hidden = !!cfg;
 function kontoZeigen() {
   const k = a?.konto(); $('konto').textContent = k ? `Angemeldet als ${k.username}` : 'Nicht angemeldet.';
