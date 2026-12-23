@@ -101,6 +101,8 @@ async function seite() {
   if (l.Status === 'freigegeben') return testSeite(l);
   if (l.Status === 'abgegeben') return `<div class="mitte">${person(l.Title)}<h1>Abgegeben.</h1><p class="leise">Dein Ergebnis kommt gleich.</p></div>`;
   const r = json(l.Ergebnis, {});
+  // Mit Schreibfläche liegt der Rechenweg schon beim Versuch: kein Code, kein Papier
+  if (flaeche) return `<div class="mitte">${r.bestanden ? zweig(l.Niveau, true) : person(l.Title)}<p class="urteil ${r.bestanden ? 'ja' : ''}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><p class="leise">${r.bestanden ? 'Deine Lehrkraft schaut sich noch deinen Rechenweg an.' : 'Beim nächsten Versuch in diesem Thema startest du mit Niveau A.'}</p><button class="knopf" data-tun="fertig">Fertig</button></div>`;
   return `<div class="mitte">${r.bestanden ? zweig(l.Niveau, true) : ''}<p class="urteil ${r.bestanden ? 'ja' : 'nein'}">${r.bestanden ? 'Laut App bestanden' : 'Noch nicht bestanden'}</p>${wer}<p>${r.richtig} von ${r.gesamt} richtig (${r.prozent} %)</p><div class="zettel"><span>Schreib diesen Code auf dein Nebenrechnungsblatt:</span><p class="code">${esc(l.Code)}</p></div><p class="leise">Deine Lehrkraft prüft noch deinen Rechenweg.</p><button class="knopf" data-tun="fertig">Code ist notiert</button></div>`;
 }
 function testSeite(l) {

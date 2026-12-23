@@ -4,12 +4,12 @@
 #feld{display:grid;grid-template-columns:minmax(320px,2fr) 3fr;gap:12px;padding:0 12px 12px;min-height:0}#ipads{display:grid;gap:12px;min-height:0;grid-auto-rows:1fr}iframe{width:100%;height:100%;border:0;border-radius:18px;background:var(--bg);box-shadow:var(--schatten)}#ipads iframe{border:11px solid #1f1d26;border-radius:32px}
 @media(max-width:800px){body{height:auto}#feld{grid-template-columns:1fr}iframe{height:80vh}}</style></head><body>
 <header><img src="icon.png" alt="HeLP" width="42" height="42"><b>Links die iPads, rechts dein Dashboard. Alle Namen und Aufgaben sind erfunden.</b><a class="knopf" href="schueler.html?demo&solo&geraet=solo">Mit Stift ausprobieren</a><button class="knopf zwei" id="zwei">Zweites iPad dazu</button><button class="knopf zwei" id="neu">Demo zurücksetzen</button></header>
-<div id="feld"><div id="ipads"></div><iframe id="lehrer" title="Lehrer-Dashboard"></iframe></div>
+<div id="feld"><div id="ipads"></div><iframe id="lehrer" aria-label="Lehrer-Dashboard"></iframe></div>
 <script type="module">
 import { demoSpeicher } from './kern/speicher-demo.js';
 import { demoFuellen } from './kern/demo-daten.js';
 const sp = demoSpeicher(), $ = s => document.querySelector(s);
-const ipad = n => { const f = document.createElement('iframe'); f.title = 'iPad ' + n; f.src = 'schueler.html?demo&geraet=' + n; $('#ipads').append(f); };
+const ipad = n => { const f = document.createElement('iframe'); f.setAttribute('aria-label', 'iPad ' + n); f.src = 'schueler.html?demo&geraet=' + n; $('#ipads').append(f); };
 async function neu() { $('#ipads').innerHTML = ''; for (const n of [1, 2, 'solo']) localStorage.removeItem('kn-geraet:' + n); await demoFuellen(sp); $('#zwei').hidden = false; ipad(1); $('#lehrer').src = 'lehrer.html?demo'; }
 $('#neu').onclick = neu; $('#zwei').onclick = () => { ipad(2); $('#zwei').hidden = true; };
 if ((await sp.alle('KN_Config')).length) { ipad(1); $('#lehrer').src = 'lehrer.html?demo'; } else await neu();
