@@ -1,5 +1,6 @@
 /* Anmeldung und Microsoft Graph, wie in HeLP Desk (delegierte Rechte, kein App-Geheimnis).
-   Eigener MSAL-Baustein; nur die Rückkehrseite kommt von HeLP Desk, weil genau diese Adresse registriert ist. */
+   Eigener MSAL-Baustein; nur die Rückkehrseite kommt von HeLP Desk, weil genau diese Adresse registriert ist.
+   Bisher gibt es sie nur in der Beta; geht HeLP Desk live, hier „beta/“ streichen. */
 function pruefzeichen(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36).toUpperCase().padStart(4, '0').slice(-4); }
 export function schluesselLesen(text) {
   const m = String(text || '').match(/HELP-T1-([A-Za-z0-9_-]+)-([0-9A-Z]{4})(?![A-Za-z0-9_-])/);
@@ -12,7 +13,7 @@ export function schluesselLesen(text) {
 export async function anmeldung(cfg) {
   if (!window.msal) throw new Error('Der Anmeldebaustein konnte nicht geladen werden.');
   const pca = new msal.PublicClientApplication({
-    auth: { clientId: cfg.client, authority: 'https://login.microsoftonline.com/' + cfg.tenant, redirectUri: new URL('../help-editor/anmelden.html', location.href).href },
+    auth: { clientId: cfg.client, authority: 'https://login.microsoftonline.com/' + cfg.tenant, redirectUri: new URL('../help-editor/beta/anmelden.html', location.href).href },
     cache: { cacheLocation: 'localStorage' },
   });
   await pca.initialize();
