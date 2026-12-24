@@ -1,5 +1,5 @@
 /* Prüfregeln für einzelne Aufgaben des Pools. Reine Funktionen, ohne Oberfläche und ohne Speicher. */
-import { richtigListe, aufbauFehler, vorgabeLesen } from './regeln.js';
+import { richtigListe, aufbauFehler, vorgabeLesen, ausNiveauA } from './regeln.js';
 export const NR = [1, 2, 3, 4, 5];
 export const TEXTE = ['Frage', 'Loesungsweg', 'FrageRU', ...NR.map(n => 'Option' + n), ...NR.map(n => `Option${n}RU`)];
 const text = w => String(w ?? '').trim();
@@ -34,11 +34,12 @@ export function aufgabeFehler(a, formelFehler = () => '') {
   return f;
 }
 // Würde nach dieser Änderung in einem Niveau kein Test mehr zustande kommen? Nur melden, was vorher noch ging.
-export function poolFehler(config, vorher, nachher) {
-  for (const c of config) {
+export function poolFehler(config, vorher, nachher, configNeu = config) {
+  const pruef = (cs, c, p) => aufbauFehler(p.filter(a => a.Plan === c.Plan && a.Niveau === c.Niveau), c.AnzahlFragen, vorgabeLesen(c.Zusammensetzung), ausNiveauA(cs, p, c.Plan));
+  for (const c of configNeu) {
     if (c.Aktiv === false) continue;
-    const von = p => p.filter(a => a.Plan === c.Plan && a.Niveau === c.Niveau), v = vorgabeLesen(c.Zusammensetzung), f = aufbauFehler(von(nachher), c.AnzahlFragen, v);
-    if (f && !aufbauFehler(von(vorher), c.AnzahlFragen, v)) return `Das geht nicht, sonst käme in ${c.Plan} ${c.Niveau} kein Test mehr zustande. ${f}`;
+    const f = pruef(configNeu, c, nachher), alt = config.find(x => x.id === c.id && x.Niveau === c.Niveau && x.Plan === c.Plan);
+    if (f && !(alt && pruef(config, alt, vorher))) return `Das geht nicht, sonst käme in ${c.Plan} ${c.Niveau} kein Test mehr zustande. ${f}`;
   }
   return '';
 }

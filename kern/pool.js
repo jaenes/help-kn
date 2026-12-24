@@ -1,7 +1,7 @@
 /* Bereich „Aufgaben“ im Dashboard: Aufgabenpool pflegen und je Niveau festlegen, was im Test vorkommt.
    Wirkt nur auf Tests, die danach freigegeben werden: Jeder Test trägt seine Fragen selbst bei sich. */
 import { NR, TEXTE, neueId, aufgabeSaeubern, aufgabeFehler, poolFehler } from './aufgaben.js';
-import { richtigListe, typVon, vorgabeLesen, vorgabeSchreiben, aufbauFehler, testZiehen, grenzeAnteil } from './regeln.js';
+import { richtigListe, typVon, vorgabeLesen, vorgabeSchreiben, aufbauFehler, testZiehen, grenzeAnteil, ausNiveauA, AUS_A } from './regeln.js';
 import { esc, formel } from './ui.js';
 import { planStil, motiv } from './bild.js';
 
@@ -60,11 +60,12 @@ export function poolBereich(sp, dialog) {
     return `<p class="leise erklaert">Stell bei jedem Aufgabentyp ein, ob er <b>nie</b>, <b>zufällig</b> oder <b>immer</b> vorkommt, und wie oft. Zufällige Typen füllen den Test auf die Gesamtzahl auf.</p><div class="aufbau">${cs.map(c => {
       let e; try { e = entwurf(c); } catch (x) { return `<section class="stufe"><h2>${esc(c.Niveau)}</h2><p class="nein">${esc(x.message)}</p></section>`; }
       const hier = pool.filter(a => a.Plan === c.Plan && a.Niveau === c.Niveau), da = new Map(); for (const a of hier) da.set(typVon(a), (da.get(typVon(a)) || 0) + (a.Aktiv === false ? 0 : 1));
-      for (const t of e.vorgabe.keys()) if (!da.has(t)) da.set(t, 0);
-      const fest = summe(e), frei = [...da].filter(([t, n]) => n && !e.vorgabe.has(t)).length, offen = s.entwurf.has(c.id), fehler = aufbauFehler(hier, e.anzahl, e.vorgabe);
+      for (const t of e.vorgabe.keys()) if (t !== AUS_A && !da.has(t)) da.set(t, 0);
+      const A = c.Niveau === 'B' ? ausNiveauA(config, pool, c.Plan) : [], vonA = e.vorgabe.get(AUS_A) || 0;
+      const alle = summe(e), fest = alle - vonA, frei = [...da].filter(([t, n]) => n && !e.vorgabe.has(t)).length, offen = s.entwurf.has(c.id), fehler = aufbauFehler(hier, e.anzahl, e.vorgabe, A);
       return `<section class="stufe ${offen ? 'offen' : ''}"><div class="stufeKopf"><b>${esc(c.Niveau)}</b><span>${esc(STUFE[c.Niveau] || '')}</span></div>
-<div class="feste"><div><span>Aufgaben im Test</span>${schritt(c.id, '#anzahl', 'Aufgaben im Test', e.anzahl, e.anzahl > 1, e.anzahl < 30)}</div><div><span>Bestanden ab</span>${schritt(c.id, '#grenze', 'Bestanden ab', `${noetig(e)} richtig<small>${Math.round(e.grenze * 100)} %</small>`, noetig(e) > 1, noetig(e) < e.anzahl)}</div></div>
-<p class="bilanz">${fest ? `${fest} fest` : 'Nichts fest'}${e.anzahl > fest ? `, ${e.anzahl - fest} zufällig aus ${frei} ${frei === 1 ? 'Typ' : 'Typen'}` : ''}</p>
+<div class="feste"><div><span>Aufgaben im Test</span>${schritt(c.id, '#anzahl', 'Aufgaben im Test', e.anzahl, e.anzahl > 1, e.anzahl < 30)}</div><div><span>Bestanden ab</span>${schritt(c.id, '#grenze', 'Bestanden ab', `${noetig(e)} richtig<small>${Math.round(e.grenze * 100)} %</small>`, noetig(e) > 1, noetig(e) < e.anzahl)}</div>${c.Niveau === 'B' ? `<div class="${vonA ? 'immer' : ''}"><span>Rechnungen aus A</span>${schritt(c.id, AUS_A, 'Rechnungen aus A', vonA || 'keine', vonA > 0, vonA < A.length)}</div>` : ''}</div>
+<p class="bilanz">${[vonA && `${vonA} aus A`, fest && `${fest} fest`].filter(Boolean).join(', ') || 'Nichts fest'}${e.anzahl > alle ? `, ${e.anzahl - alle} zufällig aus ${frei} ${frei === 1 ? 'Typ' : 'Typen'}` : ''}</p>
 <ul>${[...da].sort(([a], [b]) => a.localeCompare(b, 'de', { numeric: true })).map(([t, n]) => { const v = e.vorgabe.get(t); return `<li class="${v === 0 ? 'nie' : v ? 'immer' : ''}"><button class="typ" data-pool="typZeigen" data-wert="${esc(t)}" data-niveau="${esc(c.Niveau)}" aria-label="${esc(t)}: Aufgaben ansehen">${esc(t)}<small>${n} ${n === 1 ? 'Aufgabe' : 'Aufgaben'}</small></button>${schritt(c.id, t, t, v == null ? 'zufällig' : v ? `immer ${v}` : 'nie', v !== 0, (v || 0) < n)}</li>`; }).join('')}</ul>
 ${fehler ? `<p class="nein" role="alert">${esc(fehler)}</p>` : ''}<div class="tun"><button class="knopf zwei" data-pool="beispiel" data-wert="${esc(c.id)}" ${fehler ? 'disabled' : ''}>Beispieltest</button>${offen ? `<button class="knopf zwei" data-pool="verwerfen" data-wert="${esc(c.id)}">Verwerfen</button><button class="knopf" data-pool="aufbauSpeichern" data-wert="${esc(c.id)}" ${fehler ? 'disabled' : ''}>Speichern</button>` : ''}</div></section>`;
     }).join('')}</div>`;
@@ -74,6 +75,7 @@ ${fehler ? `<p class="nein" role="alert">${esc(fehler)}</p>` : ''}<div class="tu
     if (was === '#anzahl') { e.anzahl = Math.min(30, Math.max(1, e.anzahl + um)); }
     // abgerundet speichern, damit die gewählte Zahl die Grenze sicher erreicht (2 von 3 = 66,66 %)
     else if (was === '#grenze') { e.grenze = Math.floor(Math.min(e.anzahl, Math.max(1, noetig(e) + um)) / e.anzahl * 1e4) / 1e4; e.neueGrenze = true; }
+    else if (was === AUS_A) { const n = (e.vorgabe.get(AUS_A) || 0) + um; if (n > 0) e.vorgabe.set(AUS_A, n); else e.vorgabe.delete(AUS_A); e.anzahl = Math.max(e.anzahl, summe(e)); }
     else {
       const v = e.vorgabe.get(was); // nie ← zufällig → immer 1 → immer 2 …
       if (v == null) e.vorgabe.set(was, um < 0 ? 0 : 1); else if (v === 0 && um > 0 || v === 1 && um < 0) e.vorgabe.delete(was); else if (v) e.vorgabe.set(was, v + um);
@@ -84,13 +86,14 @@ ${fehler ? `<p class="nein" role="alert">${esc(fehler)}</p>` : ''}<div class="tu
   async function aufbauSpeichern(id) {
     const e = s.entwurf.get(id), c = await sp.eins('KN_Config', id); if (!e) return; if (!c) throw new Error('Dieses Niveau gibt es nicht mehr.');
     if (c.geaendert !== e.stand) { s.entwurf.delete(id); throw new Error(`${c.Plan} ${c.Niveau} wurde inzwischen von jemand anderem geändert. Du siehst gleich den neuen Stand, bitte stell es dort noch einmal ein.`); }
-    const f = aufbauFehler((await sp.alle('KN_Aufgaben', { Plan: c.Plan })).filter(a => a.Niveau === c.Niveau), e.anzahl, e.vorgabe); if (f) throw new Error(f);
+    const { config, pool } = await daten(), neu = config.map(x => x.id === id ? { ...x, AnzahlFragen: e.anzahl, Zusammensetzung: vorgabeSchreiben(e.vorgabe) } : x);
+    const f = aufbauFehler(pool.filter(a => a.Plan === c.Plan && a.Niveau === c.Niveau), e.anzahl, e.vorgabe, ausNiveauA(config, pool, c.Plan)) || poolFehler(config, pool, pool, neu); if (f) throw new Error(f); // A kann auch B treffen
     await sp.setzen('KN_Config', id, { AnzahlFragen: e.anzahl, Zusammensetzung: vorgabeSchreiben(e.vorgabe), ...(e.neueGrenze ? { Bestehensgrenze: Math.round(e.grenze * 1e4) / 100 } : {}) });
     s.entwurf.delete(id);
   }
   async function beispiel(id) {
     const { config, pool, stil } = await daten(), c = config.find(x => x.id === id), e = entwurf(c), hier = pool.filter(a => a.Plan === c.Plan && a.Niveau === c.Niveau);
-    const { test } = testZiehen(hier, e.anzahl, Math.random, e.vorgabe), typ = Object.fromEntries(hier.map(a => [a.Title, typVon(a)]));
+    const A = ausNiveauA(config, pool, c.Plan), { test } = testZiehen(hier, e.anzahl, Math.random, e.vorgabe, A), typ = Object.fromEntries([...A.map(a => [a.Title, `aus A: ${typVon(a)}`]), ...hier.map(a => [a.Title, typVon(a)])]);
     ed = null; dialog.style.cssText = stil; dialog.className = '';
     dialog.innerHTML = `<div class="titel"><h2>Beispiel: ${esc(c.Plan)} ${esc(c.Niveau)}</h2><div class="oben"><button class="knopf zwei" data-pool="beispiel" data-wert="${esc(id)}">Neu ziehen</button><button class="knopf zwei" data-pool="zu">Schließen</button></div></div>${test.map((f, i) => `<div class="auf"><div class="fr"><b>${i + 1}</b><span>${satz(f.frage)}</span></div><ul>${f.optionen.map((o, j) => `<li class="${f.richtig.includes(j) ? 'r' : ''}">${satz(o)}</li>`).join('')}</ul><span class="leise">${esc(typ[f.id])}, ${esc(f.id)}</span></div>`).join('')}`;
     if (!dialog.open) dialog.showModal(); dialog.scrollTop = 0;

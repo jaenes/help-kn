@@ -109,7 +109,7 @@ export function demoAufgaben() {
 export async function demoFuellen(sp) {
   sp.leeren();
   const farbe = { Grundrechenarten: '#3274B5', Bruchrechnung: '#98FAEA', Prozentrechnung: '#A4F76A' };
-  for (const [plan, ns] of Object.entries(POOL)) for (const n of Object.keys(ns)) await sp.neu('KN_Config', { Title: `${plan} ${n}`, Plan: plan, Niveau: n, AnzahlFragen: n === 'A' ? 8 : 6, Bestehensgrenze: n === 'A' ? (plan === 'Bruchrechnung' ? 75 : 50) : 80, Farbe: farbe[plan], Aktiv: true });
+  for (const [plan, ns] of Object.entries(POOL)) for (const n of Object.keys(ns)) await sp.neu('KN_Config', { Title: `${plan} ${n}`, Plan: plan, Niveau: n, AnzahlFragen: n === 'A' ? 8 : 6, Bestehensgrenze: n === 'A' ? 50 : 75, Zusammensetzung: n === 'B' ? '{"*A":3}' : null, Farbe: farbe[plan], Aktiv: true });
   for (const a of demoAufgaben()) await sp.neu('KN_Aufgaben', a);
   const tag = d => new Date(sp.jetzt() + d * 864e5).toISOString();
   await sp.neu('KN_Phasen', { Title: 'Demo', Von: tag(-30), Bis: tag(365), Minuten: 20 });
