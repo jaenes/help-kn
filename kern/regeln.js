@@ -19,16 +19,36 @@ export function mischen(liste, zufall = Math.random) {
 // „2;5“ → [2, 5] (1-basiert, wie im bisherigen Sheet)
 export const richtigListe = s => String(s ?? '').split(';').map(x => parseInt(x, 10)).filter(n => n >= 1 && n <= 5);
 
-/* Zieht je Gruppe höchstens eine Aufgabe, füllt danach auf und mischt die Optionen.
+/* Zusammensetzung eines Niveaus (KN_Config.Zusammensetzung): JSON { Typ: Anzahl }. Typ = Spalte „Gruppe“ der Aufgabe.
+   0 = kommt nie vor, 1 und mehr = kommt immer genau so oft vor, nicht genannt = darf zufällig vorkommen. */
+export const typVon = a => a.Gruppe || a.Title;
+export function vorgabeLesen(s) {
+  let v; try { v = JSON.parse(s || '{}'); } catch { throw new Error('Die Zusammensetzung in KN_Config ist nicht lesbar.'); }
+  return new Map(Object.entries(v || {}).filter(([, n]) => Number.isInteger(n) && n >= 0));
+}
+export const vorgabeSchreiben = v => v.size ? JSON.stringify(Object.fromEntries([...v].sort(([a], [b]) => a.localeCompare(b, 'de')))) : null;
+// Lässt sich aus diesen Aufgaben (ein Plan, ein Niveau) so ein Test ziehen? Leerer Text = ja
+export function aufbauFehler(pool, anzahl, vorgabe = new Map()) {
+  if (!(anzahl > 0)) return 'Die Anzahl der Fragen fehlt.';
+  const p = pool.filter(a => a.Aktiv !== false); let fest = 0;
+  for (const [typ, n] of vorgabe) { fest += n; const da = p.filter(a => typVon(a) === typ).length; if (da < n) return `Zu wenige aktive Aufgaben bei „${typ}“: ${da} von ${n}.`; }
+  if (fest > anzahl) return `Fest eingeplant sind ${fest} Aufgaben, der Test hat aber nur ${anzahl}.`;
+  const frei = p.filter(a => !vorgabe.has(typVon(a))).length;
+  return frei < anzahl - fest ? `Zu wenige aktive Aufgaben: ${fest + frei} von ${anzahl}.` : '';
+}
+
+/* Zieht zuerst die festen Typen, dann je zufälligem Typ höchstens eine Aufgabe, füllt danach auf und mischt die Optionen.
    test: mit Lösungen, bleibt bei der Lehrkraft. fragen: ohne Lösungen, geht ans iPad. */
-export function testZiehen(pool, anzahl, zufall = Math.random) {
+export function testZiehen(pool, anzahl, zufall = Math.random, vorgabe = new Map()) {
   if (!(anzahl > 0)) throw new Error('Die Anzahl der Fragen fehlt in KN_Config.');
-  const p = mischen(pool.filter(a => a.Aktiv !== false), zufall), gruppen = new Set(), gezogen = [], rest = [];
+  const f = aufbauFehler(pool, anzahl, vorgabe); if (f) throw new Error(f);
+  const p = mischen(pool.filter(a => a.Aktiv !== false), zufall), typen = new Set(), rest = [];
+  const gezogen = [...vorgabe].flatMap(([typ, n]) => p.filter(a => typVon(a) === typ).slice(0, n));
   for (const a of p) {
-    if (gezogen.length < anzahl && !gruppen.has(a.Gruppe || a.Title)) { gruppen.add(a.Gruppe || a.Title); gezogen.push(a); } else rest.push(a);
+    const typ = typVon(a); if (vorgabe.has(typ)) continue;
+    if (gezogen.length < anzahl && !typen.has(typ)) { typen.add(typ); gezogen.push(a); } else rest.push(a);
   }
   gezogen.push(...rest.slice(0, anzahl - gezogen.length));
-  if (gezogen.length < anzahl) throw new Error(`Zu wenige aktive Aufgaben: ${gezogen.length} von ${anzahl}.`);
   const test = mischen(gezogen, zufall).map(a => {
     const loesung = richtigListe(a.Richtig);
     const opt = mischen([1, 2, 3, 4, 5].filter(n => String(a['Option' + n] ?? '').trim()), zufall);

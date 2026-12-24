@@ -10,7 +10,8 @@ export const LISTEN = {
     ['Klasse', 'text', IDX], ['Aktiv', 'janein', { an: true }]] },
   KN_Config: { ipad: 'lesen', title: 'Plan und Niveau, z. B. „Prozentrechnung A“', spalten: [
     ['Plan', 'text'], ['Niveau', 'auswahl', { werte: NIVEAUS }], ['AnzahlFragen', 'zahl'],
-    ['Bestehensgrenze', 'zahl'], ['Farbe', 'text'], ['Aktiv', 'janein', { an: true }]] },
+    ['Bestehensgrenze', 'zahl'], ['Farbe', 'text'], ['Aktiv', 'janein', { an: true }],
+    ['Zusammensetzung', 'mehrzeilig']] },
   KN_Lobby: { ipad: 'mitwirken', title: 'Anzeigename', spalten: [
     ['SchuelerId', 'text'], ['Klasse', 'text', IDX], ['Plan', 'text'], ['Niveau', 'auswahl', { werte: NIVEAUS }],
     ['ErlaubteNiveaus', 'text'], ['Status', 'auswahl', { werte: STATUS, indexed: true }],

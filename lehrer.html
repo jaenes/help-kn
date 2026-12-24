@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Könnensnachweise, Lehrkraft</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="katex/katex.min.css"><link rel="stylesheet" href="kern/stil.css">
+<title>Könnensnachweise, Lehrkraft</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="katex/katex.min.css"><link rel="stylesheet" href="kern/stil.css"><link rel="stylesheet" href="kern/pool.css">
 <style>
 body{font-size:16px}header{background:var(--flaeche);padding:12px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;box-shadow:0 1px 0 var(--linie)}
 header h1{font-size:20px;margin-right:auto;display:flex;align-items:center;gap:10px}header h1 img{width:42px;height:42px}header label{font-weight:600}select{margin-left:6px;padding:9px 12px;border:1.5px solid var(--linie);border-radius:12px;background:var(--flaeche);min-height:44px;font-weight:700}
@@ -28,8 +28,8 @@ svg.weg{display:block;width:100%;border-radius:12px;background:#fff var(--karo);
 .rat{margin:10px 0 0;padding:10px 14px;border-radius:4px 16px 16px 16px;background:var(--bg)}.rat.plausibel{background:#e9f6ee}.rat.unplausibel{background:#fdeeed}
 @media(max-width:600px){main{padding:18px 14px}header{padding:10px 14px}dialog{padding:20px 16px}.reiter button{padding:8px 12px}}
 </style></head><body>
-<header><h1><img src="icon.png" alt="">Könnensnachweise</h1><div class="reiter" role="tablist"><button role="tab" data-reiter="lobby">Lobby</button><button role="tab" data-reiter="ergebnisse">Ergebnisse</button><button role="tab" data-reiter="klassen">Klassen</button></div><label id="klasseWahl">Klasse <select id="klasse"></select></label><span class="leise" id="phase"></span></header>
-<main><p id="meldung" role="alert"></p><div id="inhalt" style="display:grid;gap:28px"></div></main><dialog id="detail"></dialog>
+<header><h1><img src="icon.png" alt="">Könnensnachweise</h1><div class="reiter" role="tablist"><button role="tab" data-reiter="lobby">Lobby</button><button role="tab" data-reiter="ergebnisse">Ergebnisse</button><button role="tab" data-reiter="klassen">Klassen</button><button role="tab" data-reiter="aufgaben">Aufgaben</button></div><label id="klasseWahl">Klasse <select id="klasse"></select></label><span class="leise" id="phase"></span></header>
+<main><p id="meldung" role="alert"></p><div id="inhalt" style="display:grid;gap:28px"></div></main><dialog id="detail"></dialog><dialog id="aufgabe"></dialog>
 <script src="katex/katex.min.js"></script><script src="msal/msal-browser.min.js"></script>
 <script type="module">
 import { speicherOeffnen } from './kern/start.js';
@@ -39,6 +39,7 @@ import { alsSvg } from './kern/zeichnen.js';
 import { auftrag, antwortLesen, pdf, URTEILE } from './kern/vorpruefung.js';
 import { esc, formel, uhr, kurzname } from './kern/ui.js';
 import { planStil, person, zweig, motiv } from './kern/bild.js';
+import { poolBereich } from './kern/pool.js';
 const $ = s => document.querySelector(s);
 document.querySelector('header').hidden = true;
 const sp = await speicherOeffnen($('#inhalt'));
@@ -46,6 +47,7 @@ document.querySelector('header').hidden = false; $('#inhalt').innerHTML = '';
 // Rechenweg auf Papier oder auf dem iPad: Wahl bisher nur in der Demo, sonst immer Papier mit Code
 const stift = () => !!sp.demo && localStorage.getItem('kn-lehrer-rechenweg') !== 'papier';
 const s = { klasse: localStorage.getItem('kn-lehrer-klasse') || '', reiter: 'lobby', sicher: null, meldung: '', arbeitet: false };
+const pool = poolBereich(sp, $('#aufgabe'));
 let gezeigt = '';
 const farben = async () => Object.fromEntries((await sp.alle('KN_Config')).map(c => [c.Plan, planStil(c.Farbe)]));
 const weg = l => `<button class="knopf ${s.sicher === l.id ? 'gefahr' : 'zwei'}" data-weg="${esc(l.id)}">${s.sicher === l.id ? 'Wirklich?' : l.Status === 'freigegeben' ? 'Abbrechen' : 'Entfernen'}</button>`;
@@ -126,9 +128,10 @@ async function klassenSeite() {
 ${v.length ? `<section><div class="titel"><h2>${esc(s.klasse)} ${zahlBlatt(v.filter(x => x.Aktiv !== false).length)}</h2></div><div class="zeilen"><table><tr><th>Name</th><th></th></tr>${v.map(x => `<tr><td class="${x.Aktiv === false ? 'leise' : ''}">${esc(x.Title)}${x.Aktiv === false ? ', ausgeblendet' : ''}</td><td><button class="knopf zwei" data-aktiv="${esc(x.id)}">${x.Aktiv === false ? 'Einblenden' : 'Ausblenden'}</button></td></tr>`).join('')}</table></div></section>` : ''}`;
 }
 const namenLesen = () => $('#nNamen').value.split('\n').map(kurzname).filter(Boolean);
-document.addEventListener('input', e => { if (e.target.id === 'nNamen') { const n = namenLesen(); $('#nVorschau').textContent = n.length ? `${n.length} Namen: ${n.join(', ')}` : ''; } });
+document.addEventListener('input', async e => { if (e.target.dataset.poolFeld && await pool.eingabe(e.target)) takt(); if (e.target.id === 'nNamen') { const n = namenLesen(); $('#nVorschau').textContent = n.length ? `${n.length} Namen: ${n.join(', ')}` : ''; } });
 document.addEventListener('submit', async e => {
-  e.preventDefault(); if (e.target.id !== 'namen') return; const b = e.target.querySelector('button'); if (b.disabled) return;
+  e.preventDefault(); if (e.target.closest('#aufgabe')) { if (await pool.speichern()) takt(); return; }
+  if (e.target.id !== 'namen') return; const b = e.target.querySelector('button'); if (b.disabled) return;
   const klasse = $('#nKlasse').value.trim(), n = namenLesen(), alt = (await sp.alle('KN_Schueler')).filter(x => x.Klasse === klasse).map(x => x.Title);
   const doppelt = n.filter((x, i) => n.indexOf(x) !== i || alt.includes(x));
   if (doppelt.length) { s.meldung = `Diese Namen gibt es in ${klasse} doppelt: ${[...new Set(doppelt)].join(', ')}. Bitte unterscheidbar machen, zum Beispiel „Lena Mü.“.`; $('#meldung').textContent = s.meldung; return; }
@@ -140,15 +143,15 @@ document.addEventListener('submit', async e => {
 async function zeigen() {
   const klassen = [...new Set((await sp.alle('KN_Schueler')).map(x => x.Klasse))].sort();
   if (!klassen.includes(s.klasse)) s.klasse = klassen[0] || '';
-  if (!klassen.length) s.reiter = 'klassen';
-  const h = await { lobby: lobbySeite, ergebnisse: ergebnisSeite, klassen: klassenSeite }[s.reiter]();
+  if (!klassen.length && s.reiter !== 'aufgaben') s.reiter = 'klassen';
+  const h = await { lobby: lobbySeite, ergebnisse: ergebnisSeite, klassen: klassenSeite, aufgaben: pool.seite }[s.reiter](); $('#klasseWahl').hidden = $('#phase').hidden = s.reiter === 'aufgaben';
   const p = phaseHeute(await sp.alle('KN_Phasen'), sp.jetzt());
   const opt = klassen.map(k => `<option ${k === s.klasse ? 'selected' : ''}>${esc(k)}</option>`).join('');
   if ($('#klasse').dataset.h !== opt) { $('#klasse').innerHTML = opt; $('#klasse').dataset.h = opt; }
   $('#phase').textContent = p ? `Zeitlimit heute: ${p.Minuten} Minuten` : 'Kein Zeitlimit für heute eingetragen';
   document.querySelectorAll('[data-reiter]').forEach(b => b.setAttribute('aria-selected', b.dataset.reiter === s.reiter));
   if ($('#meldung').textContent !== s.meldung) $('#meldung').textContent = s.meldung;
-  if (h !== gezeigt) { gezeigt = h; $('#inhalt').innerHTML = h; } uhren();
+  if (h !== gezeigt) { gezeigt = h; $('#inhalt').innerHTML = h; } uhren(); if (s.reiter === 'aufgaben') await pool.nach();
 }
 function uhren() {
   document.querySelectorAll('[data-ende]').forEach(z => { z.textContent = uhr(Date.parse(z.dataset.ende) - sp.jetzt()); });
@@ -164,6 +167,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b || b.disabled || b.type === 'submit' && b.form) return; const d = b.dataset; const sicher = s.sicher; s.sicher = null; s.meldung = '';
   try {
     if (d.reiter) s.reiter = d.reiter;
+    else if (d.pool) await pool.klick(b);
     else if (d.rechenweg) localStorage.setItem('kn-lehrer-rechenweg', d.rechenweg);
     else if (d.frei || 'alle' in d) {
       if (s.arbeitet) return; s.arbeitet = true; const mitStift = stift();
@@ -187,6 +191,7 @@ document.addEventListener('click', async ev => {
   takt();
 });
 $('#klasse').onchange = e => { s.klasse = e.target.value; localStorage.setItem('kn-lehrer-klasse', s.klasse); s.sicher = null; s.meldung = ''; takt(); };
+addEventListener('beforeunload', e => { if (pool.offen()) e.preventDefault(); });
 if (sp.demo) sp.abo(takt);
 setInterval(uhren, 1000); setInterval(takt, sp.takt.lehrer); takt();
 </script></body></html>

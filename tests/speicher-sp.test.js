@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spSpeicher } from '../kern/speicher-sp.js';
 import { verarbeiten, freigeben, aberkennen, aberkannt } from '../kern/ablauf.js';
+import { aufgabeSaeubern } from '../kern/aufgaben.js';
+import { vorgabeSchreiben } from '../kern/regeln.js';
 import { LISTEN } from '../kern/listen.js';
 import { demoAufgaben } from '../kern/demo-daten.js';
 import { kurzname, lesbar } from '../kern/ui.js';
@@ -56,4 +58,17 @@ test('iPad-Konto: ohne Zugriff klare Meldung', async () => {
 test('Kurznamen und lesbare Planfarben', () => {
   assert.deepEqual(['Müller, Lena', ' Ali  Kaya ', 'Lena M.', 'Anna-Lena von Berg', 'Cem', 'Kaya, Ali Can'].map(kurzname), ['Lena M.', 'Ali K.', 'Lena M.', 'Anna-Lena B.', 'Cem', 'Ali K.']);
   for (const f of ['#98FAEA', '#A4F76A', '#3274B5']) assert.match(lesbar(f), /^#[0-9a-f]{6}$/); assert.notEqual(lesbar('#98FAEA'), '#98faea');
+});
+test('Aufgabe und Zusammensetzung über SharePoint: Felder passen, geleerte Felder sind leer, Freigabe hält sich daran', async () => {
+  const { sp } = await los();
+  const c = await sp.neu('KN_Config', { Title: 'P A', Plan: 'Prozentrechnung', Niveau: 'A', AnzahlFragen: 8, Bestehensgrenze: 50, Aktiv: true });
+  await sp.neu('KN_Phasen', { Title: 'x', Von: new Date(Date.now() - 864e5).toISOString(), Bis: new Date(Date.now() + 864e5).toISOString(), Minuten: 20 });
+  for (const x of demoAufgaben().filter(x => x.Plan === 'Prozentrechnung')) await sp.neu('KN_Aufgaben', x);
+  const neu = aufgabeSaeubern({ Plan: 'Prozentrechnung', Niveau: 'A', Gruppe: 'Eigene', Frage: 'F', Option1: 'a', Option2: 'b', Option3: 'c', Richtig: '2', Loesungsweg: 'x' });
+  const { id } = await sp.neu('KN_Aufgaben', { Title: 'PR-A-N1', ...neu });
+  await sp.setzen('KN_Aufgaben', id, aufgabeSaeubern({ ...neu, Option3: '', Loesungsweg: '' })); const g = await sp.eins('KN_Aufgaben', id); assert.ok(!g.Option3 && !g.Loesungsweg);
+  await sp.setzen('KN_Config', c.id, { AnzahlFragen: 3, Zusammensetzung: vorgabeSchreiben(new Map([['Eigene', 1]])), Bestehensgrenze: 66.66 });
+  const s = await sp.neu('KN_Schueler', { Title: 'Mia S.', Klasse: 'K', Aktiv: true }), l = await sp.neu('KN_Lobby', { Title: s.Title, SchuelerId: s.id, Klasse: 'K', Plan: 'Prozentrechnung', Niveau: 'A', Status: 'bereit' });
+  await freigeben(sp, l.id); const t = JSON.parse((await sp.alle('KN_Ergebnisse', { LobbyId: l.id }))[0].Test); assert.equal(t.fragen.length, 3); assert.equal(t.fragen.filter(f => f.id === 'PR-A-N1').length, 1);
+  await sp.setzen('KN_Config', c.id, { Zusammensetzung: null }); assert.ok(!(await sp.eins('KN_Config', c.id)).Zusammensetzung);
 });

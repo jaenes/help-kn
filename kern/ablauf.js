@@ -1,6 +1,6 @@
 /* Ablauf der Lobby auf der Seite der Lehrkraft. Arbeitet nur über den Speicher (demo oder SharePoint):
    alle(liste, filter) · neu(liste, felder) · setzen(liste, id, felder) · weg(liste, id) · jetzt() */
-import { erlaubteNiveaus, testZiehen, auswerten, neuerCode, phaseHeute } from './regeln.js';
+import { erlaubteNiveaus, testZiehen, auswerten, neuerCode, phaseHeute, vorgabeLesen } from './regeln.js';
 export const KULANZ = 30e3; // so lange wartet das Dashboard nach Zeitende auf die Abgabe des iPads
 const AUFRAEUMEN = 10 * 6e4;
 export const json = (s, sonst) => { try { return JSON.parse(s) ?? sonst; } catch { return sonst; } };
@@ -38,7 +38,7 @@ export async function freigeben(sp, id, { stift = false } = {}) {
   const [config, phasen, pool, ergebnisse] = await Promise.all([sp.alle('KN_Config'), sp.alle('KN_Phasen'), sp.alle('KN_Aufgaben', { Plan: l.Plan }), sp.alle('KN_Ergebnisse')]);
   const c = config.find(x => x.Plan === l.Plan && x.Niveau === l.Niveau), phase = phaseHeute(phasen, sp.jetzt());
   if (!phase?.Minuten) throw new Error('Für heute ist in KN_Phasen kein Zeitlimit eingetragen.');
-  const { test, fragen } = testZiehen(pool.filter(a => a.Niveau === l.Niveau), c.AnzahlFragen);
+  const { test, fragen } = testZiehen(pool.filter(a => a.Niveau === l.Niveau), c.AnzahlFragen, Math.random, vorgabeLesen(c.Zusammensetzung));
   const code = neuerCode(new Set(ergebnisse.map(e => e.Title))), start = sp.jetzt(), ende = new Date(start + phase.Minuten * 6e4).toISOString();
   // Erst der Test mit Lösungen (nur Lehrkräfte), dann die Fragen fürs iPad
   await sp.neu('KN_Ergebnisse', { Title: code, SchuelerId: l.SchuelerId, Anzeigename: l.Title, Klasse: l.Klasse, Plan: l.Plan, Niveau: l.Niveau,
